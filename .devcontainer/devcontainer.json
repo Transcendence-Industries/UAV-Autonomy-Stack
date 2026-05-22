@@ -1,0 +1,40 @@
+{
+	"name": "UAV-Autonomy-Stack",
+	"build": {
+		"dockerfile": "Dockerfile",
+		"context": ".."
+	},
+	"remoteUser": "vscode",
+	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+	"runArgs": [
+		"--privileged",
+		"--network=host",
+		// "--gpus=all",
+		"-e", "DISPLAY=${localEnv:DISPLAY}",
+		"-e", "QT_X11_NO_MITSHM=1",
+    	"-v", "/tmp/.X11-unix:/tmp/.X11-unix:rw"
+	],
+	"containerEnv": {
+		"ROS_DOMAIN_ID": "0",
+		"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+  		"FASTRTPS_DEFAULT_PROFILES_FILE": ""
+	},
+	"mounts": [
+		"source=/dev,target=/dev,type=bind,consistency=cached"
+	],
+	"postCreateCommand": "echo 'source /opt/ros/humble/setup.bash' >> ~/.bashrc",
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-vscode.cpptools",
+				"ms-vscode.cmake-tools",
+				"ms-python.python",
+				"ms-iot.vscode-ros",
+				"twxs.cmake"
+			],
+			"settings": {
+				"terminal.integrated.defaultProfile.linux": "bash"
+			}
+		}
+	}
+}
