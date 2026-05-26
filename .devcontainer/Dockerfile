@@ -41,6 +41,9 @@ RUN git clone -b v2.4.3 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /op
  && make install \
  && ldconfig /usr/local/lib
 
-### Fix permissions ###
+### Fix Python dependencies ###
+RUN pip3 install setuptools==70.3.0
+
+### Fix directory permissions ###
 RUN chown -R vscode:vscode /opt/PX4-Autopilot \
  && chown -R vscode:vscode /opt/Micro-XRCE-DDS-Agent

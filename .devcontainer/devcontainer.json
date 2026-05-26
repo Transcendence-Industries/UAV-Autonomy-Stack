@@ -16,8 +16,7 @@
 	],
 	"containerEnv": {
 		"ROS_DOMAIN_ID": "0",
-		"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
-  		"FASTRTPS_DEFAULT_PROFILES_FILE": ""
+		"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"
 	},
 	"mounts": [
 		"source=/dev,target=/dev,type=bind,consistency=cached"
@@ -29,8 +28,11 @@
 				"ms-vscode.cpptools",
 				"ms-vscode.cmake-tools",
 				"ms-python.python",
+				"ms-python.isort",
+				"ms-python.autopep8",
 				"ms-iot.vscode-ros",
-				"twxs.cmake"
+				"redhat.vscode-xml",
+				"redhat.vscode-yaml"
 			],
 			"settings": {
 				"terminal.integrated.defaultProfile.linux": "bash"

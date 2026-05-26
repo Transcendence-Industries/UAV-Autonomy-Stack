@@ -8,16 +8,12 @@
 ## Execution
 
 - **On host machine**
+    - `xhost +local:docker`
     - Run QGroundControl
 - **Inside dev container**
-    - `cd /opt/PX4-Autopilot && make px4_sitl gz_x500`
+    - `cd /opt/PX4-Autopilot`
+    - `make px4_sitl gz_x500`
     - `MicroXRCEAgent udp4 -p 8888`
-
-## Troubleshooting
-
-- On the host machine, execute `xhost +local:docker`
-- Uncomment `"--gpus=all",` inside the `devcontainer.json`
-- (Uncomment `"-e", "QT_X11_NO_MITSHM=1",` inside the `devcontainer.json`)
 
 ## Sources
 
