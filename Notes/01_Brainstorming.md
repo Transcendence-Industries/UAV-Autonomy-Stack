@@ -11,7 +11,6 @@
 - ROS2
 - PX4 or ArduPilot
 - Gazebo or Isaac Sim
-- MAVLink
 - Dockerized dev environment
 - CI tests for mission logic
 
@@ -86,7 +85,7 @@ uav_autonomy_stack/
 - benchmark table
 - short technical blog posts per module
 
-> Built a ROS2/PX4 autonomous UAV system with simulation-to-real deployment, SLAM-based exploration, dynamic object tracking, mission planning, MAVLink integration, and multi-agent coordination; implemented core planning/control modules in C++ and Python with Dockerized simulation, telemetry dashboards, and safety-constrained test scenarios.
+> Built a ROS2/PX4 autonomous UAV system with simulation-to-real deployment, SLAM-based exploration, dynamic object tracking, mission planning, and multi-agent coordination; implemented core planning/control modules in C++ and Python with Dockerized simulation, telemetry dashboards, and safety-constrained test scenarios.
 
 ---
 

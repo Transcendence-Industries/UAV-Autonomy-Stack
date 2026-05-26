@@ -24,7 +24,7 @@ Deliver a robust simulation-based autonomy framework:
 - ROS2 integration
 - PX4 SITL
 - Gazebo or Isaac Sim
-- MAVLink communication
+- uXRCE-DDS communication
 - mission manager
 - telemetry dashboard
 - waypoint missions
@@ -69,7 +69,8 @@ These are extensions, not required for project success.
 | Flight stack | PX4 |
 | Middleware | ROS2 Humble |
 | Simulation | Gazebo Harmonic OR Isaac Sim |
-| Communication | MAVROS / MAVLink |
+| Communication | uXRCE-DDS + px4_msgs |
+| Ground Control | QGroundControl (MAVLink) |
 | Programming | C++ + Python |
 | Mapping | RTAB-Map |
 | Path Planning | Nav2 + custom planner |
@@ -147,7 +148,7 @@ Establish a stable UAV simulation and software architecture foundation.
 - setup ROS2 Humble
 - setup PX4 SITL
 - setup Gazebo or Isaac Sim
-- verify MAVLink communication
+- verify uXRCE-DDS communication
 - initialize repository structure
 
 ### Deliverables
@@ -159,7 +160,7 @@ Establish a stable UAV simulation and software architecture foundation.
 ### Learn
 - ROS2 node lifecycle
 - PX4 architecture
-- MAVLink basics
+- uXRCE-DDS communication model
 - uORB vs ROS topics
 
 ### Recommended Output
@@ -206,7 +207,7 @@ Design a clean autonomy architecture.
 | Node | Responsibility |
 |---|---|
 | mission_manager | high-level mission logic |
-| flight_controller_bridge | MAVLink/PX4 interface |
+| flight_controller_bridge | PX4 uXRCE-DDS interface |
 | safety_manager | geofence/failsafe logic |
 | telemetry_node | metrics/logging |
 | visualization_node | RViz/Foxglove publishing |
