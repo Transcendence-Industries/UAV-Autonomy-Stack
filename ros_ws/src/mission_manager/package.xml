@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<package format="3">
+
+  <name>mission_manager</name>
+  <version>0.0.1</version>
+
+  <description>
+    Mission manager for autonomous UAV control using ROS2 and PX4.
+  </description>
+
+  <maintainer email="your_email@example.com">
+    Your Name
+  </maintainer>
+
+  <license>MIT</license>
+
+  <!-- Build tool -->
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <!-- Core ROS2 runtime -->
+  <exec_depend>rclpy</exec_depend>
+
+  <!-- ROS message dependencies -->
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+
+  <!-- MAVROS -->
+  <exec_depend>mavros</exec_depend>
+  <exec_depend>mavros_msgs</exec_depend>
+
+  <!-- Launch system -->
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <!-- YAML config parsing -->
+  <exec_depend>python3-yaml</exec_depend>
+
+  <!-- Testing -->
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+
+</package>
