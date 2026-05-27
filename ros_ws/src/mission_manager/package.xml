@@ -24,10 +24,7 @@
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
-
-  <!-- MAVROS -->
-  <exec_depend>mavros</exec_depend>
-  <exec_depend>mavros_msgs</exec_depend>
+  <exec_depend>px4_msgs</exec_depend>
 
   <!-- Launch system -->
   <exec_depend>launch</exec_depend>
