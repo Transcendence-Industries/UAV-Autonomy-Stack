@@ -2,6 +2,7 @@
 
 ## Setup
 
+- `git submodule update --init --recursive`
 - Install QGroundControl
 - Build and open dev container
 

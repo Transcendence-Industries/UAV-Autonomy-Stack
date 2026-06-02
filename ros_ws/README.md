@@ -1,5 +1,12 @@
 # ROS Workspace
 
+## px4_msgs
+
+### Build
+
+- `cd ros_ws/`
+- `colcon build --packages-select px4_msgs`
+
 ## mission_manager
 
 ### Build
