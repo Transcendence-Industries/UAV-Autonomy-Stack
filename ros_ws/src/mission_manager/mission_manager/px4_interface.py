@@ -1,184 +1,358 @@
 import math
+import time
 from dataclasses import dataclass
-from enum import Enum, auto
 from typing import Optional
+
+from px4_msgs.msg import (
+    OffboardControlMode,
+    TrajectorySetpoint,
+    VehicleCommand,
+    VehicleLandDetected,
+    VehicleLocalPosition,
+    VehicleStatus,
+)
+from rclpy.qos import (
+    DurabilityPolicy,
+    HistoryPolicy,
+    QoSProfile,
+    ReliabilityPolicy,
+)
 
 
 @dataclass
-class VehicleState:
-    armed: bool = False
-    connected: bool = False
-    mode: str = "UNKNOWN"
-    x: float = 0.0
-    y: float = 0.0
-    z: float = 0.0
-
-
-class CommandType(Enum):
-    ARM = auto()
-    TAKEOFF = auto()
-    GOTO = auto()
-    LAND = auto()
-    DISARM = auto()
+class TelemetrySnapshot:
+    connected: bool
+    armed: bool
+    landed: bool
+    nav_state: int
+    failsafe: bool
+    local_position_valid: bool
+    x: float
+    y: float
+    z: float
+    vx: float
+    vy: float
+    vz: float
 
 
 class PX4Interface:
     """
-    Thin abstraction layer between mission logic and PX4 ROS topics.
+    PX4 uXRCE-DDS topic interface for offboard position missions.
 
-    The mission layer sends intent (request_*) and reads status (is_*/reached_*).
-    This matches asynchronous PX4 command + telemetry behavior.
+    This layer owns PX4 topic names and message details. Mission logic only
+    requests intent and reads telemetry-derived state.
     """
+
+    OFFBOARD_MODE_PARAM = 6.0
+    CUSTOM_MAIN_MODE_PARAM = 1.0
 
     def __init__(self, node):
         self.node = node
-        self.state = VehicleState(connected=True)
-        self.pending_command: Optional[CommandType] = None
-        self.command_start_time = 0.0
 
-        self.takeoff_target_z: Optional[float] = None
-        self.goto_target: Optional[tuple[float, float, float]] = None
+        self.vehicle_status: Optional[VehicleStatus] = None
+        self.local_position: Optional[VehicleLocalPosition] = None
+        self.land_detected: Optional[VehicleLandDetected] = None
 
-        self.command_delay_sec = 0.5
-        self.horizontal_speed_mps = 3.0
-        self.vertical_speed_mps = 2.0
+        self.last_status_time = 0.0
+        self.last_position_time = 0.0
+        self.last_land_time = 0.0
 
-    def _start_command(self, command: CommandType, log: str):
-        if self.pending_command == command:
-            return
-        if self.pending_command is not None:
-            self.node.get_logger().warn(
-                f"Command {command.name} ignored; {self.pending_command.name} in progress"
-            )
-            return
+        self.current_setpoint: Optional[tuple[float, float, float]] = None
+        self.takeoff_origin_xy: Optional[tuple[float, float]] = None
+        self.current_yaw = math.nan
+        self.offboard_requested = False
+        self.last_offboard_command_time = 0.0
+        self.last_arm_command_time = 0.0
+        self.last_disarm_command_time = 0.0
+        self.last_land_command_time = 0.0
+        self.last_telemetry_log_time = 0.0
 
-        self.pending_command = command
-        self.command_start_time = self.node.get_clock().now().nanoseconds / 1e9
-        self.node.get_logger().info(log)
-
-    def _command_delay_elapsed(self) -> bool:
-        now = self.node.get_clock().now().nanoseconds / 1e9
-        return (now - self.command_start_time) >= self.command_delay_sec
-
-    def request_arm(self):
-        self._start_command(CommandType.ARM, "Arming vehicle")
-
-    def is_armed(self) -> bool:
-        return self.state.armed
-
-    def request_disarm(self):
-        self._start_command(CommandType.DISARM, "Disarming vehicle")
-
-    def is_disarmed(self) -> bool:
-        return not self.state.armed
-
-    def request_takeoff(self, target_z_ned: float):
-        if not self.state.armed:
-            self.node.get_logger().error("Cannot takeoff: vehicle not armed")
-            return
-
-        self.takeoff_target_z = target_z_ned
-        self._start_command(
-            CommandType.TAKEOFF, f"Taking off to z={target_z_ned:.1f} m (NED)"
+        qos = QoSProfile(
+            reliability=ReliabilityPolicy.BEST_EFFORT,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
         )
 
-    def reached_takeoff_altitude(self) -> bool:
-        if self.takeoff_target_z is None:
-            return False
-        return abs(self.state.z - self.takeoff_target_z) <= 0.2
-
-    def request_goto_waypoint(self, x: float, y: float, z: float):
-        if not self.state.armed:
-            self.node.get_logger().error("Cannot go to waypoint: vehicle not armed")
-            return
-
-        self.goto_target = (x, y, z)
-        self._start_command(
-            CommandType.GOTO,
-            f"Commanding waypoint: x={x:.1f}, y={y:.1f}, z={z:.1f} (NED)",
+        self.vehicle_command_pub = node.create_publisher(
+            VehicleCommand, "/fmu/in/vehicle_command", qos
+        )
+        self.offboard_control_mode_pub = node.create_publisher(
+            OffboardControlMode, "/fmu/in/offboard_control_mode", qos
+        )
+        self.trajectory_setpoint_pub = node.create_publisher(
+            TrajectorySetpoint, "/fmu/in/trajectory_setpoint", qos
         )
 
-    def reached_waypoint(self, waypoint) -> bool:
-        return self.distance_to(waypoint) <= 0.2
-
-    def request_land(self):
-        self._start_command(CommandType.LAND, "Landing vehicle")
-
-    def is_landed(self) -> bool:
-        return abs(self.state.z) <= 0.1
+        node.create_subscription(
+            VehicleStatus,
+            "/fmu/out/vehicle_status",
+            self._vehicle_status_cb,
+            qos,
+        )
+        node.create_subscription(
+            VehicleLocalPosition,
+            "/fmu/out/vehicle_local_position",
+            self._local_position_cb,
+            qos,
+        )
+        node.create_subscription(
+            VehicleLandDetected,
+            "/fmu/out/vehicle_land_detected",
+            self._land_detected_cb,
+            qos,
+        )
 
     def update(self):
-        if self.pending_command is None:
+        if self.offboard_requested:
+            self._publish_offboard_control_mode()
+
+        if self.current_setpoint is not None:
+            self._publish_trajectory_setpoint(*self.current_setpoint, self.current_yaw)
+
+        self._log_basic_telemetry()
+
+    def request_arm(self):
+        if self._rate_limited("arm"):
             return
 
-        if self.pending_command == CommandType.ARM:
-            if self._command_delay_elapsed():
-                self.state.armed = True
-                self.pending_command = None
+        self._publish_vehicle_command(
+            VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM,
+            param1=float(VehicleCommand.ARMING_ACTION_ARM),
+        )
+        self.last_arm_command_time = time.time()
+        self.node.get_logger().info("Arm command sent")
+
+    def request_disarm(self):
+        if self._rate_limited("disarm"):
             return
 
-        if self.pending_command == CommandType.DISARM:
-            if self._command_delay_elapsed():
-                self.state.armed = False
-                self.pending_command = None
+        self._publish_vehicle_command(
+            VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM,
+            param1=float(VehicleCommand.ARMING_ACTION_DISARM),
+        )
+        self.last_disarm_command_time = time.time()
+        self.node.get_logger().info("Disarm command sent")
+
+    def request_takeoff(self, target_z_ned: float):
+        if not self.has_local_position():
+            self.node.get_logger().warn("Waiting for valid local position before takeoff")
             return
 
-        if self.pending_command == CommandType.TAKEOFF:
-            if self.takeoff_target_z is None:
-                self.pending_command = None
-                return
+        if self.takeoff_origin_xy is None:
+            x, y, _ = self.position()
+            self.takeoff_origin_xy = (x, y)
 
-            self._move_towards(
-                self.state.x,
-                self.state.y,
-                self.takeoff_target_z,
-                self.vertical_speed_mps,
-            )
-            if self.reached_takeoff_altitude():
-                self.pending_command = None
+        x, y = self.takeoff_origin_xy
+        self.request_goto_waypoint(x, y, target_z_ned)
+
+    def request_goto_waypoint(self, x: float, y: float, z: float):
+        self.current_setpoint = (float(x), float(y), float(z))
+        self.offboard_requested = True
+        self._request_offboard_mode()
+
+    def request_land(self):
+        self.current_setpoint = None
+        self.offboard_requested = False
+
+        if self._rate_limited("land"):
             return
 
-        if self.pending_command == CommandType.GOTO:
-            if self.goto_target is None:
-                self.pending_command = None
-                return
+        self._publish_vehicle_command(VehicleCommand.VEHICLE_CMD_NAV_LAND)
+        self.last_land_command_time = time.time()
+        self.node.get_logger().warn("Land command sent")
 
-            tx, ty, tz = self.goto_target
-            self._move_towards(tx, ty, tz, self.horizontal_speed_mps)
-            if self.reached_waypoint(self.goto_target):
-                self.pending_command = None
-            return
+    def is_connected(self) -> bool:
+        now = time.time()
+        return (
+            self.vehicle_status is not None
+            and self.local_position is not None
+            and self.land_detected is not None
+            and (now - self.last_status_time) <= 2.0
+            and (now - self.last_position_time) <= 2.0
+            and (now - self.last_land_time) <= 2.0
+        )
 
-        if self.pending_command == CommandType.LAND:
-            self._move_towards(self.state.x, self.state.y,
-                               0.0, self.vertical_speed_mps)
-            if self.is_landed():
-                self.pending_command = None
-            return
+    def has_local_position(self) -> bool:
+        if self.local_position is None:
+            return False
 
-    def _move_towards(self, tx: float, ty: float, tz: float, speed: float):
-        dx = tx - self.state.x
-        dy = ty - self.state.y
-        dz = tz - self.state.z
-        dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        return bool(self.local_position.xy_valid and self.local_position.z_valid)
 
-        if dist <= 1e-6:
-            self.state.x, self.state.y, self.state.z = tx, ty, tz
-            return
+    def is_armed(self) -> bool:
+        return (
+            self.vehicle_status is not None
+            and self.vehicle_status.arming_state
+            == VehicleStatus.ARMING_STATE_ARMED
+        )
 
-        step = min(speed, dist)
-        scale = step / dist
-        self.state.x += dx * scale
-        self.state.y += dy * scale
-        self.state.z += dz * scale
+    def is_disarmed(self) -> bool:
+        return (
+            self.vehicle_status is not None
+            and self.vehicle_status.arming_state
+            == VehicleStatus.ARMING_STATE_DISARMED
+        )
 
-    def get_state(self) -> VehicleState:
-        return self.state
+    def is_landed(self) -> bool:
+        return self.land_detected is not None and bool(self.land_detected.landed)
+
+    def in_offboard_mode(self) -> bool:
+        return (
+            self.vehicle_status is not None
+            and self.vehicle_status.nav_state
+            == VehicleStatus.NAVIGATION_STATE_OFFBOARD
+        )
+
+    def in_px4_failsafe(self) -> bool:
+        return self.vehicle_status is not None and bool(self.vehicle_status.failsafe)
+
+    def reached_takeoff_altitude(self) -> bool:
+        if self.current_setpoint is None:
+            return False
+        return abs(self.position()[2] - self.current_setpoint[2]) <= 0.35
+
+    def reached_waypoint(self, waypoint) -> bool:
+        return self.distance_to(waypoint) <= 0.75
 
     def distance_to(self, waypoint) -> float:
+        if not self.has_local_position():
+            return math.inf
+
         x, y, z = waypoint
-        return math.sqrt(
-            (self.state.x - x) ** 2
-            + (self.state.y - y) ** 2
-            + (self.state.z - z) ** 2
+        px, py, pz = self.position()
+        return math.sqrt((px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2)
+
+    def position(self) -> tuple[float, float, float]:
+        if self.local_position is None:
+            return (math.nan, math.nan, math.nan)
+
+        return (
+            float(self.local_position.x),
+            float(self.local_position.y),
+            float(self.local_position.z),
+        )
+
+    def get_state(self) -> TelemetrySnapshot:
+        x, y, z = self.position()
+
+        return TelemetrySnapshot(
+            connected=self.is_connected(),
+            armed=self.is_armed(),
+            landed=self.is_landed(),
+            nav_state=self.vehicle_status.nav_state if self.vehicle_status else -1,
+            failsafe=self.in_px4_failsafe(),
+            local_position_valid=self.has_local_position(),
+            x=x,
+            y=y,
+            z=z,
+            vx=float(self.local_position.vx) if self.local_position else math.nan,
+            vy=float(self.local_position.vy) if self.local_position else math.nan,
+            vz=float(self.local_position.vz) if self.local_position else math.nan,
+        )
+
+    def _request_offboard_mode(self):
+        if self.in_offboard_mode():
+            return
+
+        now = time.time()
+        if now - self.last_offboard_command_time < 1.0:
+            return
+
+        self._publish_vehicle_command(
+            VehicleCommand.VEHICLE_CMD_DO_SET_MODE,
+            param1=self.CUSTOM_MAIN_MODE_PARAM,
+            param2=self.OFFBOARD_MODE_PARAM,
+        )
+        self.last_offboard_command_time = now
+        self.node.get_logger().info("Offboard mode command sent")
+
+    def _publish_offboard_control_mode(self):
+        msg = OffboardControlMode()
+        msg.timestamp = self._timestamp_us()
+        msg.position = True
+        msg.velocity = False
+        msg.acceleration = False
+        msg.attitude = False
+        msg.body_rate = False
+        msg.thrust_and_torque = False
+        msg.direct_actuator = False
+        self.offboard_control_mode_pub.publish(msg)
+
+    def _publish_trajectory_setpoint(self, x: float, y: float, z: float, yaw: float):
+        msg = TrajectorySetpoint()
+        msg.timestamp = self._timestamp_us()
+        msg.position = [float(x), float(y), float(z)]
+        msg.velocity = [math.nan, math.nan, math.nan]
+        msg.acceleration = [math.nan, math.nan, math.nan]
+        msg.jerk = [math.nan, math.nan, math.nan]
+        msg.yaw = float(yaw)
+        msg.yawspeed = math.nan
+        self.trajectory_setpoint_pub.publish(msg)
+
+    def _publish_vehicle_command(
+        self,
+        command: int,
+        param1: float = 0.0,
+        param2: float = 0.0,
+        param3: float = 0.0,
+        param4: float = 0.0,
+        param5: float = 0.0,
+        param6: float = 0.0,
+        param7: float = 0.0,
+    ):
+        msg = VehicleCommand()
+        msg.timestamp = self._timestamp_us()
+        msg.param1 = float(param1)
+        msg.param2 = float(param2)
+        msg.param3 = float(param3)
+        msg.param4 = float(param4)
+        msg.param5 = float(param5)
+        msg.param6 = float(param6)
+        msg.param7 = float(param7)
+        msg.command = int(command)
+        msg.target_system = 1
+        msg.target_component = 1
+        msg.source_system = 1
+        msg.source_component = 1
+        msg.confirmation = 0
+        msg.from_external = True
+        self.vehicle_command_pub.publish(msg)
+
+    def _vehicle_status_cb(self, msg: VehicleStatus):
+        self.vehicle_status = msg
+        self.last_status_time = time.time()
+
+    def _local_position_cb(self, msg: VehicleLocalPosition):
+        self.local_position = msg
+        self.last_position_time = time.time()
+
+    def _land_detected_cb(self, msg: VehicleLandDetected):
+        self.land_detected = msg
+        self.last_land_time = time.time()
+
+    def _timestamp_us(self) -> int:
+        return int(self.node.get_clock().now().nanoseconds / 1000)
+
+    def _rate_limited(self, command_name: str, interval_sec: float = 1.0) -> bool:
+        now = time.time()
+        last_time_by_command = {
+            "arm": self.last_arm_command_time,
+            "disarm": self.last_disarm_command_time,
+            "land": self.last_land_command_time,
+        }
+        return now - last_time_by_command[command_name] < interval_sec
+
+    def _log_basic_telemetry(self):
+        now = time.time()
+        if now - self.last_telemetry_log_time < 2.0:
+            return
+
+        self.last_telemetry_log_time = now
+        state = self.get_state()
+        self.node.get_logger().info(
+            "Telemetry: "
+            f"connected={state.connected}, armed={state.armed}, "
+            f"landed={state.landed}, nav_state={state.nav_state}, "
+            f"failsafe={state.failsafe}, "
+            f"position=({state.x:.2f}, {state.y:.2f}, {state.z:.2f})"
         )

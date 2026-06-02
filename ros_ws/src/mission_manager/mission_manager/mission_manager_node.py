@@ -1,3 +1,4 @@
+import json
 import math
 import time
 from enum import Enum, auto
@@ -6,12 +7,15 @@ from pathlib import Path
 import rclpy
 import yaml
 from rclpy.node import Node
+from std_msgs.msg import String
+from std_srvs.srv import Trigger
 
 from mission_manager.px4_interface import PX4Interface
 
 
 class MissionState(Enum):
     IDLE = auto()
+    WAITING_FOR_PX4 = auto()
     ARMING = auto()
     TAKEOFF = auto()
     WAYPOINT_MISSION = auto()
@@ -38,6 +42,8 @@ class MissionManager(Node):
         self.current_waypoint_index = 0
         self.failsafe_executed = False
         self.complete_handled = False
+        self.mission_started = False
+        self.last_telemetry_publish_time = 0.0
         self.shutdown_on_complete = bool(
             self.get_parameter("shutdown_on_complete").value
         )
@@ -53,7 +59,13 @@ class MissionManager(Node):
 
         self._validate_mission_config()
 
-        self.timer = self.create_timer(1.0, self.control_loop)
+        self.telemetry_pub = self.create_publisher(
+            String, "mission_manager/telemetry", 10
+        )
+        self.abort_service = self.create_service(
+            Trigger, "mission_manager/abort", self.handle_abort_request
+        )
+        self.timer = self.create_timer(0.1, self.control_loop)
 
         self.get_logger().info("Mission manager initialized")
 
@@ -121,6 +133,9 @@ class MissionManager(Node):
             raise ValueError("Takeoff target z cannot be zero")
 
     def transition_to(self, new_state: MissionState):
+        if self.state == new_state:
+            return
+
         self.get_logger().info(
             f"Transition: {self.state.name} -> {new_state.name}")
         self.state = new_state
@@ -131,8 +146,14 @@ class MissionManager(Node):
 
     def control_loop(self):
         self.px4.update()
+        self.publish_basic_telemetry()
+
+        if self.should_enter_failsafe():
+            self.transition_to(MissionState.FAILSAFE)
 
         if self.state_timed_out() and self.state not in [
+            MissionState.IDLE,
+            MissionState.WAITING_FOR_PX4,
             MissionState.COMPLETE,
             MissionState.FAILSAFE,
         ]:
@@ -140,9 +161,18 @@ class MissionManager(Node):
             self.transition_to(MissionState.FAILSAFE)
 
         if self.state == MissionState.IDLE:
-            self.transition_to(MissionState.ARMING)
+            self.transition_to(MissionState.WAITING_FOR_PX4)
+
+        elif self.state == MissionState.WAITING_FOR_PX4:
+            if self.px4.is_connected() and self.px4.has_local_position():
+                self.get_logger().info("PX4 telemetry ready")
+                self.mission_started = True
+                self.transition_to(MissionState.ARMING)
 
         elif self.state == MissionState.ARMING:
+            if not self.px4.in_offboard_mode():
+                self.px4.request_takeoff(self.takeoff_target_z_ned)
+
             self.px4.request_arm()
             if self.px4.is_armed():
                 self.transition_to(MissionState.TAKEOFF)
@@ -206,14 +236,87 @@ class MissionManager(Node):
             rclpy.shutdown()
 
     def handle_failsafe(self):
-        if self.failsafe_executed:
+        if self.px4.is_landed():
+            self.px4.request_disarm()
+            self.failsafe_executed = True
             return
 
-        self.get_logger().warn("Failsafe active: attempting emergency landing")
+        if not self.failsafe_executed:
+            self.get_logger().warn("Failsafe active: commanding emergency landing")
+            self.failsafe_executed = True
+
         self.px4.request_land()
-        self.px4.request_disarm()
-        self.failsafe_executed = True
-        self.get_logger().warn("Failsafe command sequence issued")
+
+    def should_enter_failsafe(self) -> bool:
+        if self.state in [
+            MissionState.IDLE,
+            MissionState.WAITING_FOR_PX4,
+            MissionState.COMPLETE,
+            MissionState.FAILSAFE,
+        ]:
+            return False
+
+        if self.px4.in_px4_failsafe():
+            self.get_logger().error("PX4 reported failsafe")
+            return True
+
+        if self.mission_started and not self.px4.is_connected():
+            self.get_logger().error("PX4 telemetry lost during mission")
+            return True
+
+        return False
+
+    def publish_basic_telemetry(self):
+        now = time.time()
+        if now - self.last_telemetry_publish_time < 1.0:
+            return
+
+        self.last_telemetry_publish_time = now
+        state = self.px4.get_state()
+        msg = String()
+        msg.data = json.dumps(
+            {
+                "mission_state": self.state.name,
+                "current_waypoint_index": self.current_waypoint_index,
+                "connected": state.connected,
+                "armed": state.armed,
+                "landed": state.landed,
+                "nav_state": state.nav_state,
+                "failsafe": state.failsafe,
+                "local_position_valid": state.local_position_valid,
+                "position_ned": {
+                    "x": self.json_number(state.x),
+                    "y": self.json_number(state.y),
+                    "z": self.json_number(state.z),
+                },
+                "velocity_ned": {
+                    "x": self.json_number(state.vx),
+                    "y": self.json_number(state.vy),
+                    "z": self.json_number(state.vz),
+                },
+            }
+        )
+        self.telemetry_pub.publish(msg)
+
+    def handle_abort_request(self, request, response):
+        del request
+
+        if self.state in [MissionState.COMPLETE, MissionState.FAILSAFE]:
+            response.success = False
+            response.message = f"Mission is already {self.state.name}"
+            return response
+
+        self.get_logger().warn("Mission abort requested")
+        self.transition_to(MissionState.FAILSAFE)
+        response.success = True
+        response.message = "Mission abort accepted"
+        return response
+
+    def json_number(self, value):
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+
+        return value
 
 
 def main(args=None):
