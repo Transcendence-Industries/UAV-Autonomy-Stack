@@ -1,0 +1,17 @@
+FROM uav-base:latest
+
+ENV UAV_WS=/opt/uav_ws
+
+SHELL ["/bin/bash", "-c"]
+
+WORKDIR ${UAV_WS}
+
+COPY ros_ws/src ${UAV_WS}/src
+
+RUN source /opt/ros/humble/setup.bash \
+ && rosdep install --from-paths src --ignore-src -r -y \
+ && colcon build --symlink-install
+
+RUN echo "source ${UAV_WS}/install/setup.bash" >> /etc/bash.bashrc
+
+RUN chown -R vscode:vscode ${UAV_WS}

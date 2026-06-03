@@ -3,18 +3,26 @@
 ## Setup
 
 - `git submodule update --init --recursive`
-- Install QGroundControl
+- Download QGroundControl: `scripts/download.qgc.sh`
 - Build and open dev container
 
 ## Execution
 
 - **On host machine**
     - `xhost +local:docker`
-    - Run QGroundControl
-- **Inside dev container**
-    - `cd /opt/PX4-Autopilot`
-    - `make px4_sitl gz_x500`
-    - `MicroXRCEAgent udp4 -p 8888`
+    - Run QGroundControl: `scripts/start_qgc.sh`
+- **Simulation stack**
+    - `make sim_up`
+    - `make sim_down`
+- **Mission Manager dev stack**
+    - `make dev_up`
+    - `make dev_down`
+    - `make dev_logs`
+- **Full stack**
+    - `make stack_up`
+    - `make stack_down`
+
+The Docker setup uses `docker/Dockerfile.base` as the shared PX4/ROS/MicroXRCEAgent base image for the dev container and simulation stack. `docker/Dockerfile.dev` extends that base image, copies `ros_ws/src`, and builds the mission manager development image.
 
 ## Sources
 

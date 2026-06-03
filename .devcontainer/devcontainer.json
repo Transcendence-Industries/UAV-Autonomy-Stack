@@ -1,8 +1,8 @@
 {
 	"name": "UAV-Autonomy-Stack",
 	"build": {
-		"dockerfile": "Dockerfile",
-		"context": ".."
+		"context": "..",
+		"dockerfile": "docker/Dockerfile.base"
 	},
 	"remoteUser": "vscode",
 	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
@@ -27,6 +27,7 @@
 			"extensions": [
 				"ms-vscode.cpptools",
 				"ms-vscode.cmake-tools",
+				"ms-vscode.makefile-tools",
 				"ms-python.python",
 				"ms-python.isort",
 				"ms-python.autopep8",

@@ -1,0 +1,12 @@
+services:
+  mission_manager:
+    image: uav-dev:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dev
+    container_name: uav_mission_manager
+    network_mode: host
+    environment:
+      ROS_DOMAIN_ID: "0"
+      RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+    command: bash -lc "source /opt/ros/humble/setup.bash && source /opt/uav_ws/install/setup.bash && ros2 launch mission_manager mission_manager.launch.py"
