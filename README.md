@@ -1,34 +1,65 @@
 # UAV-Autonomy-Stack
 
-## Setup
+Simulation-first autonomous UAV stack built around PX4, ROS2 Humble, Docker,
+Gazebo, Micro XRCE-DDS, and QGroundControl.
 
-- `git submodule update --init --recursive`
-- Download QGroundControl: `scripts/download.qgc.sh`
-- Build and open dev container
+The current system provides a reproducible PX4 SITL environment and a ROS2
+mission manager capable of running a configurable waypoint mission through PX4
+offboard position control.
 
-## Execution
+## Current Capabilities
 
-- **On host machine**
-    - `xhost +local:docker`
-    - Run QGroundControl: `scripts/start_qgc.sh`
-- **Simulation stack**
-    - `make sim_up`
-    - `make sim_down`
-- **Mission Manager dev stack**
-    - `make dev_up`
-    - `make dev_down`
-    - `make dev_logs`
-- **Full stack**
-    - `make stack_up`
-    - `make stack_down`
+- PX4 SITL using the Gazebo X500 model
+- Micro XRCE-DDS bridge between PX4 and ROS2
+- Dockerized simulation and mission-manager development stacks
+- ROS2 mission manager with explicit start, pause, resume, and abort services
+- Configurable waypoint mission using local NED coordinates
+- Basic telemetry publication and failsafe landing behavior
 
-The Docker setup uses `docker/Dockerfile.base` as the shared PX4/ROS/MicroXRCEAgent base image for the dev container and simulation stack. `docker/Dockerfile.dev` extends that base image, copies `ros_ws/src`, and builds the mission manager development image.
+## Quickstart
 
-## Sources
+Initialize submodules and download QGroundControl:
 
-- **Dev Setup**
-    - https://docs.px4.io/main/en/dev_setup/dev_env_linux_ubuntu
-    - https://docs.px4.io/main/en/ros2/user_guide
-    - https://docs.qgroundcontrol.com/master/en/qgc-user-guide/getting_started/download_and_install.html
-- **Simulation Config**
-    - https://docs.px4.io/main/en/sim_gazebo_gz
+```bash
+git submodule update --init --recursive
+scripts/download.qgc.sh
+```
+
+Allow Docker containers to use the host X server, then start QGroundControl:
+
+```bash
+xhost +local:docker
+scripts/start_qgc.sh
+```
+
+Start the full simulation and mission-manager stack:
+
+```bash
+make stack_up
+```
+
+For detailed operating steps, including telemetry checks and mission service
+calls, see [Running Simulation](docs/04-running-simulation.md).
+
+## Documentation
+
+- [Overview](docs/01-overview.md)
+- [Architecture](docs/02-architecture.md)
+- [Setup](docs/03-setup.md)
+- [Running Simulation](docs/04-running-simulation.md)
+- [Mission Manager](docs/05-mission-manager.md)
+- [PX4 Integration](docs/06-px4-integration.md)
+- [Development](docs/07-development.md)
+- [Troubleshooting](docs/08-troubleshooting.md)
+- [Safety](docs/09-safety.md)
+
+The long-term project direction is tracked in [ROADMAP.md](ROADMAP.md).
+
+## Repository Layout
+
+```text
+docker/      Docker images and compose files for PX4 SITL and ROS2 nodes
+docs/        Project documentation, runbooks, architecture notes, and diagrams
+ros_ws/      ROS2 workspace containing project packages and PX4 message types
+scripts/     Host helper scripts for QGroundControl
+```

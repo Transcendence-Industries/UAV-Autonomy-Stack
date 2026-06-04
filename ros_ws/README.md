@@ -1,22 +1,35 @@
 # ROS Workspace
 
-## Modules
+This workspace contains the ROS2 packages used by the UAV autonomy stack.
 
-### px4_msgs
+## Packages
 
-TODO: Documentation
+### `mission_manager`
 
-### mission_manager
+High-level mission state machine and PX4 offboard-control integration.
 
-TODO: Documentation
+Package docs: [src/mission_manager/README.md](src/mission_manager/README.md)
 
-## Manual Build & Execution
+### `px4_msgs`
 
-- **Build**
-    - `cd ros_ws/`
-    - `colcon build --packages-select px4_msgs`
-    - `colcon build --packages-select mission_manager`
-- **Execution**
-    - `cd ros_ws/`
-    - `source install/setup.bash`
-    - `ros2 launch mission_manager mission_manager.launch.py`
+PX4 ROS2 message and service definitions used by the Micro XRCE-DDS bridge.
+
+This package is treated as an external interface dependency. Avoid editing it
+unless synchronizing with a known PX4 message version.
+
+## Manual Build
+
+```bash
+colcon build --packages-select px4_msgs
+colcon build --packages-select mission_manager
+source install/setup.bash
+```
+
+## Manual Execution
+
+```bash
+ros2 launch mission_manager mission_manager.launch.py
+```
+
+For full system operation, prefer the root-level Docker workflows documented in
+[../docs/04-running-simulation.md](../docs/04-running-simulation.md).

@@ -1,0 +1,16 @@
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> WAITING_FOR_PX4
+    WAITING_FOR_PX4 --> READY: telemetry ready
+    READY --> ARMING: start
+    ARMING --> TAKEOFF: armed
+    TAKEOFF --> WAYPOINT_MISSION: altitude reached
+    WAYPOINT_MISSION --> LANDING: waypoints complete
+    WAYPOINT_MISSION --> PAUSED: pause
+    PAUSED --> WAYPOINT_MISSION: resume
+    LANDING --> DISARMING: landed
+    DISARMING --> COMPLETE: disarmed
+    ARMING --> FAILSAFE: timeout/failsafe
+    TAKEOFF --> FAILSAFE: timeout/failsafe
+    WAYPOINT_MISSION --> FAILSAFE: abort/timeout/failsafe
+    LANDING --> FAILSAFE: timeout/failsafe

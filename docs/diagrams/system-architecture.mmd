@@ -1,0 +1,5 @@
+flowchart LR
+    QGC[QGroundControl] <-- MAVLink --> PX4[PX4 SITL]
+    PX4 <-- uXRCE-DDS --> Agent[Micro XRCE-DDS Agent]
+    Agent <-- DDS/ROS2 --> Mission[mission_manager]
+    PX4 --> Gazebo[Gazebo Simulation]
