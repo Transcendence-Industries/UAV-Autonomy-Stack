@@ -16,9 +16,11 @@ from mission_manager.px4_interface import PX4Interface
 class MissionState(Enum):
     IDLE = auto()
     WAITING_FOR_PX4 = auto()
+    READY = auto()
     ARMING = auto()
     TAKEOFF = auto()
     WAYPOINT_MISSION = auto()
+    PAUSED = auto()
     LANDING = auto()
     DISARMING = auto()
     COMPLETE = auto()
@@ -30,7 +32,7 @@ class MissionManager(Node):
         super().__init__("mission_manager")
 
         self.declare_parameter("mission_config", "")
-        self.declare_parameter("shutdown_on_complete", True)
+        self.declare_parameter("shutdown_on_complete", False)
 
         config_path = self.get_parameter("mission_config").value
         self.config = self.load_config(config_path)
@@ -39,6 +41,7 @@ class MissionManager(Node):
 
         self.state = MissionState.IDLE
         self.state_start_time = time.time()
+        self.paused_from_state = None
         self.current_waypoint_index = 0
         self.failsafe_executed = False
         self.complete_handled = False
@@ -64,6 +67,15 @@ class MissionManager(Node):
         )
         self.abort_service = self.create_service(
             Trigger, "mission_manager/abort", self.handle_abort_request
+        )
+        self.start_service = self.create_service(
+            Trigger, "mission_manager/start", self.handle_start_request
+        )
+        self.pause_service = self.create_service(
+            Trigger, "mission_manager/pause", self.handle_pause_request
+        )
+        self.resume_service = self.create_service(
+            Trigger, "mission_manager/resume", self.handle_resume_request
         )
         self.timer = self.create_timer(0.1, self.control_loop)
 
@@ -154,6 +166,8 @@ class MissionManager(Node):
         if self.state_timed_out() and self.state not in [
             MissionState.IDLE,
             MissionState.WAITING_FOR_PX4,
+            MissionState.READY,
+            MissionState.PAUSED,
             MissionState.COMPLETE,
             MissionState.FAILSAFE,
         ]:
@@ -166,12 +180,17 @@ class MissionManager(Node):
         elif self.state == MissionState.WAITING_FOR_PX4:
             if self.px4.is_connected() and self.px4.has_local_position():
                 self.get_logger().info("PX4 telemetry ready")
-                self.mission_started = True
-                self.transition_to(MissionState.ARMING)
+                self.transition_to(MissionState.READY)
+
+        elif self.state == MissionState.READY:
+            pass
 
         elif self.state == MissionState.ARMING:
-            if not self.px4.in_offboard_mode():
-                self.px4.request_takeoff(self.takeoff_target_z_ned)
+            self.px4.request_takeoff(self.takeoff_target_z_ned)
+
+            if not self.px4.preflight_checks_pass():
+                self.px4.log_waiting_for_preflight()
+                return
 
             self.px4.request_arm()
             if self.px4.is_armed():
@@ -184,6 +203,9 @@ class MissionManager(Node):
 
         elif self.state == MissionState.WAYPOINT_MISSION:
             self.execute_waypoint_mission()
+
+        elif self.state == MissionState.PAUSED:
+            pass
 
         elif self.state == MissionState.LANDING:
             self.px4.request_land()
@@ -217,7 +239,7 @@ class MissionManager(Node):
 
         distance = self.px4.distance_to(waypoint)
 
-        if distance <= self.acceptance_radius and self.px4.reached_waypoint(waypoint):
+        if distance <= self.acceptance_radius:
             self.get_logger().info(
                 f"Reached waypoint {self.current_waypoint_index}: {waypoint}"
             )
@@ -232,7 +254,6 @@ class MissionManager(Node):
 
         if self.shutdown_on_complete:
             self.get_logger().info("Shutting down mission_manager")
-            self.destroy_node()
             rclpy.shutdown()
 
     def handle_failsafe(self):
@@ -251,6 +272,7 @@ class MissionManager(Node):
         if self.state in [
             MissionState.IDLE,
             MissionState.WAITING_FOR_PX4,
+            MissionState.READY,
             MissionState.COMPLETE,
             MissionState.FAILSAFE,
         ]:
@@ -278,11 +300,16 @@ class MissionManager(Node):
             {
                 "mission_state": self.state.name,
                 "current_waypoint_index": self.current_waypoint_index,
+                "startable": self.can_start(),
+                "pausable": self.can_pause(),
+                "resumable": self.can_resume(),
+                "abortable": self.can_abort(),
                 "connected": state.connected,
                 "armed": state.armed,
                 "landed": state.landed,
                 "nav_state": state.nav_state,
                 "failsafe": state.failsafe,
+                "preflight_checks_pass": state.preflight_checks_pass,
                 "local_position_valid": state.local_position_valid,
                 "position_ned": {
                     "x": self.json_number(state.x),
@@ -298,10 +325,66 @@ class MissionManager(Node):
         )
         self.telemetry_pub.publish(msg)
 
+    def handle_start_request(self, request, response):
+        del request
+
+        if not self.can_start():
+            response.success = False
+            response.message = f"Mission cannot start from {self.state.name}"
+            return response
+
+        self.get_logger().info("Mission start requested")
+        self.current_waypoint_index = 0
+        self.failsafe_executed = False
+        self.complete_handled = False
+        self.mission_started = True
+        self.paused_from_state = None
+        self.px4.takeoff_origin_xy = None
+        self.transition_to(MissionState.ARMING)
+        response.success = True
+        response.message = "Mission start accepted"
+        return response
+
+    def handle_pause_request(self, request, response):
+        del request
+
+        if not self.can_pause():
+            response.success = False
+            response.message = f"Mission cannot pause from {self.state.name}"
+            return response
+
+        if not self.px4.hold_current_position():
+            response.success = False
+            response.message = "Cannot pause without valid local position"
+            return response
+
+        self.get_logger().warn("Mission pause requested")
+        self.paused_from_state = self.state
+        self.transition_to(MissionState.PAUSED)
+        response.success = True
+        response.message = "Mission paused"
+        return response
+
+    def handle_resume_request(self, request, response):
+        del request
+
+        if not self.can_resume():
+            response.success = False
+            response.message = f"Mission cannot resume from {self.state.name}"
+            return response
+
+        resume_state = self.paused_from_state or MissionState.WAYPOINT_MISSION
+        self.get_logger().info("Mission resume requested")
+        self.paused_from_state = None
+        self.transition_to(resume_state)
+        response.success = True
+        response.message = "Mission resumed"
+        return response
+
     def handle_abort_request(self, request, response):
         del request
 
-        if self.state in [MissionState.COMPLETE, MissionState.FAILSAFE]:
+        if not self.can_abort():
             response.success = False
             response.message = f"Mission is already {self.state.name}"
             return response
@@ -311,6 +394,24 @@ class MissionManager(Node):
         response.success = True
         response.message = "Mission abort accepted"
         return response
+
+    def can_start(self) -> bool:
+        return self.state in [MissionState.READY, MissionState.COMPLETE]
+
+    def can_pause(self) -> bool:
+        return self.state == MissionState.WAYPOINT_MISSION
+
+    def can_resume(self) -> bool:
+        return self.state == MissionState.PAUSED
+
+    def can_abort(self) -> bool:
+        return self.state not in [
+            MissionState.IDLE,
+            MissionState.WAITING_FOR_PX4,
+            MissionState.READY,
+            MissionState.COMPLETE,
+            MissionState.FAILSAFE,
+        ]
 
     def json_number(self, value):
         if isinstance(value, float) and not math.isfinite(value):
@@ -324,7 +425,8 @@ def main(args=None):
     node = MissionManager()
     rclpy.spin(node)
     node.destroy_node()
-    rclpy.shutdown()
+    if rclpy.ok():
+        rclpy.shutdown()
 
 
 if __name__ == "__main__":

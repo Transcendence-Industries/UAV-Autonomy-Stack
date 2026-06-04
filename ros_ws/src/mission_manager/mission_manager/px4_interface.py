@@ -26,6 +26,7 @@ class TelemetrySnapshot:
     landed: bool
     nav_state: int
     failsafe: bool
+    preflight_checks_pass: bool
     local_position_valid: bool
     x: float
     y: float
@@ -45,6 +46,13 @@ class PX4Interface:
 
     OFFBOARD_MODE_PARAM = 6.0
     CUSTOM_MAIN_MODE_PARAM = 1.0
+
+    VEHICLE_COMMAND_TOPIC = "/fmu/in/vehicle_command"
+    OFFBOARD_CONTROL_MODE_TOPIC = "/fmu/in/offboard_control_mode"
+    TRAJECTORY_SETPOINT_TOPIC = "/fmu/in/trajectory_setpoint"
+    VEHICLE_STATUS_TOPIC = "/fmu/out/vehicle_status_v1"
+    VEHICLE_LOCAL_POSITION_TOPIC = "/fmu/out/vehicle_local_position_v1"
+    VEHICLE_LAND_DETECTED_TOPIC = "/fmu/out/vehicle_land_detected"
 
     def __init__(self, node):
         self.node = node
@@ -66,6 +74,7 @@ class PX4Interface:
         self.last_disarm_command_time = 0.0
         self.last_land_command_time = 0.0
         self.last_telemetry_log_time = 0.0
+        self.last_preflight_wait_log_time = 0.0
 
         qos = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
@@ -75,30 +84,30 @@ class PX4Interface:
         )
 
         self.vehicle_command_pub = node.create_publisher(
-            VehicleCommand, "/fmu/in/vehicle_command", qos
+            VehicleCommand, self.VEHICLE_COMMAND_TOPIC, qos
         )
         self.offboard_control_mode_pub = node.create_publisher(
-            OffboardControlMode, "/fmu/in/offboard_control_mode", qos
+            OffboardControlMode, self.OFFBOARD_CONTROL_MODE_TOPIC, qos
         )
         self.trajectory_setpoint_pub = node.create_publisher(
-            TrajectorySetpoint, "/fmu/in/trajectory_setpoint", qos
+            TrajectorySetpoint, self.TRAJECTORY_SETPOINT_TOPIC, qos
         )
 
         node.create_subscription(
             VehicleStatus,
-            "/fmu/out/vehicle_status",
+            self.VEHICLE_STATUS_TOPIC,
             self._vehicle_status_cb,
             qos,
         )
         node.create_subscription(
             VehicleLocalPosition,
-            "/fmu/out/vehicle_local_position",
+            self.VEHICLE_LOCAL_POSITION_TOPIC,
             self._local_position_cb,
             qos,
         )
         node.create_subscription(
             VehicleLandDetected,
-            "/fmu/out/vehicle_land_detected",
+            self.VEHICLE_LAND_DETECTED_TOPIC,
             self._land_detected_cb,
             qos,
         )
@@ -113,6 +122,10 @@ class PX4Interface:
         self._log_basic_telemetry()
 
     def request_arm(self):
+        if not self.preflight_checks_pass():
+            self.log_waiting_for_preflight()
+            return
+
         if self._rate_limited("arm"):
             return
 
@@ -150,6 +163,15 @@ class PX4Interface:
         self.current_setpoint = (float(x), float(y), float(z))
         self.offboard_requested = True
         self._request_offboard_mode()
+
+    def hold_current_position(self):
+        if not self.has_local_position():
+            self.node.get_logger().warn("Cannot hold position without valid local position")
+            return False
+
+        x, y, z = self.position()
+        self.request_goto_waypoint(x, y, z)
+        return True
 
     def request_land(self):
         self.current_setpoint = None
@@ -206,13 +228,16 @@ class PX4Interface:
     def in_px4_failsafe(self) -> bool:
         return self.vehicle_status is not None and bool(self.vehicle_status.failsafe)
 
+    def preflight_checks_pass(self) -> bool:
+        return (
+            self.vehicle_status is not None
+            and bool(self.vehicle_status.pre_flight_checks_pass)
+        )
+
     def reached_takeoff_altitude(self) -> bool:
         if self.current_setpoint is None:
             return False
         return abs(self.position()[2] - self.current_setpoint[2]) <= 0.35
-
-    def reached_waypoint(self, waypoint) -> bool:
-        return self.distance_to(waypoint) <= 0.75
 
     def distance_to(self, waypoint) -> float:
         if not self.has_local_position():
@@ -241,6 +266,7 @@ class PX4Interface:
             landed=self.is_landed(),
             nav_state=self.vehicle_status.nav_state if self.vehicle_status else -1,
             failsafe=self.in_px4_failsafe(),
+            preflight_checks_pass=self.preflight_checks_pass(),
             local_position_valid=self.has_local_position(),
             x=x,
             y=y,
@@ -353,6 +379,16 @@ class PX4Interface:
             "Telemetry: "
             f"connected={state.connected}, armed={state.armed}, "
             f"landed={state.landed}, nav_state={state.nav_state}, "
-            f"failsafe={state.failsafe}, "
+            f"failsafe={state.failsafe}, preflight={state.preflight_checks_pass}, "
             f"position=({state.x:.2f}, {state.y:.2f}, {state.z:.2f})"
+        )
+
+    def log_waiting_for_preflight(self):
+        now = time.time()
+        if now - self.last_preflight_wait_log_time < 2.0:
+            return
+
+        self.last_preflight_wait_log_time = now
+        self.node.get_logger().warn(
+            "Waiting for PX4 preflight health checks before arming"
         )
