@@ -2,7 +2,7 @@
 	"name": "UAV-Autonomy-Stack",
 	"build": {
 		"context": "..",
-		"dockerfile": "docker/Dockerfile.base"
+		"dockerfile": "../docker/Dockerfile.base"
 	},
 	"remoteUser": "vscode",
 	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
