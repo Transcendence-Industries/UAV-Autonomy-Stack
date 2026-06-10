@@ -6,11 +6,18 @@ SHELL ["/bin/bash", "-c"]
 
 WORKDIR ${UAV_WS}
 
-COPY ros_ws/src ${UAV_WS}/src
+COPY ros_ws/src/px4_msgs ${UAV_WS}/src/px4_msgs
 
 RUN source /opt/ros/humble/setup.bash \
  && rosdep install --from-paths src --ignore-src -r -y \
- && colcon build --symlink-install
+ && colcon build --symlink-install --packages-select px4_msgs
+
+COPY ros_ws/src ${UAV_WS}/src
+
+RUN source /opt/ros/humble/setup.bash \
+ && source ${UAV_WS}/install/setup.bash \
+ && rosdep install --from-paths src --ignore-src -r -y \
+ && colcon build --symlink-install --packages-skip px4_msgs
 
 RUN echo "source ${UAV_WS}/install/setup.bash" >> /etc/bash.bashrc
 

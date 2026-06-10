@@ -29,7 +29,10 @@ ros2 launch mission_manager mission_manager.launch.py
 
 The mission-manager development container is built from `docker/Dockerfile.dev`.
 It copies `ros_ws/src` into `/opt/uav_ws/src`, installs dependencies through
-`rosdep`, and builds with `colcon`.
+`rosdep`, and builds with `colcon`. The `px4_msgs` package is built in a
+separate Docker layer before the rest of the workspace. Docker therefore
+reuses its generated interfaces unless `px4_msgs` itself or the base image
+changes.
 
 Start the development stack:
 
