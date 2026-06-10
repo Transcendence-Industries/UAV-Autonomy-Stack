@@ -1,33 +1,38 @@
 # Safety
 
-This document tracks safety assumptions, current safeguards, and known
-limitations.
+The current safety design is for simulation and is not validated for real
+flight.
 
-## Current Scope
+## Week 3 Safeguards
 
-The current system is intended for simulation. It should not be treated as a
-validated real-world flight stack.
+- Start requires fresh nominal vehicle and safety state.
+- Before flight, connection, PX4 failsafe, position, or freshness faults block
+  start without commanding land.
+- During an active mission, the same faults produce a critical `LAND`
+  directive.
+- The bridge consumes critical land directives directly.
+- Mission state timeouts and operator aborts enter `FAILSAFE`.
+- A stale mission setpoint causes a two-second position hold followed by land.
+- A stale setpoint without valid local position causes immediate land.
+- In-air disarm requests are rejected.
+- PX4 offboard-loss and onboard failsafes remain the final flight authority.
 
-## Current Safeguards
+## Default Timing
 
-- Mission starts only after PX4 telemetry and local position are available.
-- Mission start is explicit through `/mission_manager/start`.
-- Mission state timeouts transition to `FAILSAFE`.
-- PX4-reported failsafe transitions to `FAILSAFE`.
-- Telemetry loss during a started mission transitions to `FAILSAFE`.
-- Abort service transitions to `FAILSAFE`.
-- `FAILSAFE` commands landing and disarming after landed detection.
+| Parameter | Default |
+|---|---:|
+| Vehicle state freshness | 0.5 s |
+| Safety status freshness | 1.0 s |
+| Safety startup grace | 2.0 s |
+| Position setpoint freshness | 0.5 s |
+| Stale-setpoint hold | 2.0 s |
 
-## Known Limitations
+## Deferred To Week 4
 
-- No geofence implementation yet.
-- No return-to-home behavior yet.
-- No battery simulation hooks yet.
-- No obstacle avoidance yet.
-- No formal safety case or hardware flight validation.
-- Mission waypoints are static and trusted after config validation.
+- Geofence enforcement
+- Return-to-home policy
+- Battery simulation and battery failsafes
+- Expanded mission-abort policy
 
-## Documentation TODO
-
-Expand this into a real safety design document as geofence, return-to-home,
-battery handling, health monitoring, and real hardware constraints are added.
+Obstacle avoidance, formal safety analysis, and hardware validation also remain
+future work.

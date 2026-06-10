@@ -30,7 +30,7 @@ dev_down:
 dev_reboot: dev_down dev_up
 
 dev_logs:
-	docker compose -p $(PROJECT_DEV) -f $(COMPOSE_DEV) logs --follow mission_manager
+	docker compose -p $(PROJECT_DEV) -f $(COMPOSE_DEV) logs --follow autonomy_stack
 
 stack_up: base_image
 	docker compose -p $(PROJECT_STACK) -f $(COMPOSE_SIM) -f $(COMPOSE_DEV) up --build --detach

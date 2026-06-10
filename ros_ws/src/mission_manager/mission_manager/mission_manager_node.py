@@ -1,423 +1,503 @@
-import json
 import math
 import time
-from enum import Enum, auto
+from enum import IntEnum
 from pathlib import Path
+from typing import Optional
 
 import rclpy
 import yaml
+from autonomy_interfaces.msg import (
+    MissionEvent,
+    MissionStatus,
+    PositionSetpoint,
+    SafetyStatus,
+    VehicleState,
+)
+from autonomy_interfaces.srv import (
+    MissionCommand,
+    SetControlMode,
+    VehicleCommand,
+)
 from rclpy.node import Node
-from std_msgs.msg import String
-from std_srvs.srv import Trigger
+from rclpy.qos import (
+    DurabilityPolicy,
+    HistoryPolicy,
+    QoSProfile,
+    ReliabilityPolicy,
+)
 
-from mission_manager.px4_interface import PX4Interface
+from mission_manager.mission_policy import (
+    ready_to_fly,
+    ready_to_start,
+    takeoff_target,
+)
 
 
-class MissionState(Enum):
-    IDLE = auto()
-    WAITING_FOR_PX4 = auto()
-    READY = auto()
-    ARMING = auto()
-    TAKEOFF = auto()
-    WAYPOINT_MISSION = auto()
-    PAUSED = auto()
-    LANDING = auto()
-    DISARMING = auto()
-    COMPLETE = auto()
-    FAILSAFE = auto()
+class MissionState(IntEnum):
+    IDLE = MissionStatus.IDLE
+    WAITING_FOR_VEHICLE = MissionStatus.WAITING_FOR_VEHICLE
+    READY = MissionStatus.READY
+    ARMING = MissionStatus.ARMING
+    TAKEOFF = MissionStatus.TAKEOFF
+    WAYPOINT_MISSION = MissionStatus.WAYPOINT_MISSION
+    PAUSED = MissionStatus.PAUSED
+    LANDING = MissionStatus.LANDING
+    DISARMING = MissionStatus.DISARMING
+    COMPLETE = MissionStatus.COMPLETE
+    FAILSAFE = MissionStatus.FAILSAFE
 
 
 class MissionManager(Node):
+    ACTIVE_STATES = {
+        MissionState.ARMING,
+        MissionState.TAKEOFF,
+        MissionState.WAYPOINT_MISSION,
+        MissionState.PAUSED,
+        MissionState.LANDING,
+        MissionState.DISARMING,
+        MissionState.FAILSAFE,
+    }
+
     def __init__(self):
         super().__init__("mission_manager")
-
         self.declare_parameter("mission_config", "")
-        self.declare_parameter("shutdown_on_complete", False)
+        self.declare_parameter("vehicle_state_timeout_sec", 0.5)
+        self.declare_parameter("safety_status_timeout_sec", 1.0)
+        self.declare_parameter("safety_startup_grace_sec", 2.0)
+
+        self.vehicle_state_timeout_sec = float(
+            self.get_parameter("vehicle_state_timeout_sec").value
+        )
+        self.safety_status_timeout_sec = float(
+            self.get_parameter("safety_status_timeout_sec").value
+        )
+        self.safety_startup_grace_sec = float(
+            self.get_parameter("safety_startup_grace_sec").value
+        )
+        self.started_at = time.monotonic()
 
         config_path = self.get_parameter("mission_config").value
-        self.config = self.load_config(config_path)
-
-        self.px4 = PX4Interface(self)
-
-        self.state = MissionState.IDLE
-        self.state_start_time = time.time()
-        self.paused_from_state = None
-        self.current_waypoint_index = 0
-        self.failsafe_executed = False
-        self.complete_handled = False
-        self.mission_started = False
-        self.last_telemetry_publish_time = 0.0
-        self.shutdown_on_complete = bool(
-            self.get_parameter("shutdown_on_complete").value
-        )
-
+        self.config = self._load_config(config_path)
         mission_cfg = self.config["mission"]
         self.takeoff_altitude = float(mission_cfg["takeoff_altitude"])
-        self.takeoff_target_z_ned = -abs(self.takeoff_altitude)
-        self.waypoints = [tuple(wp) for wp in mission_cfg["waypoints"]]
+        self.waypoints = [tuple(float(value) for value in wp)
+                          for wp in mission_cfg["waypoints"]]
         self.acceptance_radius = float(
-            mission_cfg["waypoint_acceptance_radius"])
+            mission_cfg["waypoint_acceptance_radius"]
+        )
         self.state_timeout_sec = float(mission_cfg["state_timeout_sec"])
         self.land_after_mission = bool(mission_cfg["land_after_mission"])
+        self._validate_config()
 
-        self._validate_mission_config()
+        self.state = MissionState.IDLE
+        self.state_reason = "initialized"
+        self.state_started_at = time.monotonic()
+        self.current_waypoint_index = 0
+        self.takeoff_origin: Optional[tuple[float, float]] = None
+        self.pause_position: Optional[tuple[float, float, float]] = None
+        self.vehicle_state: Optional[VehicleState] = None
+        self.safety_status: Optional[SafetyStatus] = None
+        self.last_vehicle_state_time: Optional[float] = None
+        self.last_safety_status_time: Optional[float] = None
+        self.last_service_request = {}
 
-        self.telemetry_pub = self.create_publisher(
-            String, "mission_manager/telemetry", 10
+        state_qos = QoSProfile(
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
         )
-        self.abort_service = self.create_service(
-            Trigger, "mission_manager/abort", self.handle_abort_request
+        self.status_pub = self.create_publisher(
+            MissionStatus, "mission/status", state_qos
         )
-        self.start_service = self.create_service(
-            Trigger, "mission_manager/start", self.handle_start_request
+        self.event_pub = self.create_publisher(
+            MissionEvent, "mission/events", 50
         )
-        self.pause_service = self.create_service(
-            Trigger, "mission_manager/pause", self.handle_pause_request
+        self.setpoint_pub = self.create_publisher(
+            PositionSetpoint, "vehicle/position_setpoint", 1
         )
-        self.resume_service = self.create_service(
-            Trigger, "mission_manager/resume", self.handle_resume_request
+        self.create_subscription(
+            VehicleState, "vehicle/state", self._vehicle_state_cb, state_qos
         )
-        self.timer = self.create_timer(0.1, self.control_loop)
+        self.create_subscription(
+            SafetyStatus, "safety/status", self._safety_status_cb, state_qos
+        )
 
+        self.arm_client = self.create_client(VehicleCommand, "vehicle/arm")
+        self.disarm_client = self.create_client(VehicleCommand, "vehicle/disarm")
+        self.land_client = self.create_client(VehicleCommand, "vehicle/land")
+        self.mode_client = self.create_client(
+            SetControlMode, "vehicle/set_control_mode"
+        )
+
+        self.create_service(
+            MissionCommand, "mission/start", self._handle_start
+        )
+        self.create_service(
+            MissionCommand, "mission/pause", self._handle_pause
+        )
+        self.create_service(
+            MissionCommand, "mission/resume", self._handle_resume
+        )
+        self.create_service(
+            MissionCommand, "mission/abort", self._handle_abort
+        )
+        self.create_timer(0.1, self._control_loop)
         self.get_logger().info("Mission manager initialized")
 
-    def load_config(self, config_path: str) -> dict:
+    def _control_loop(self):
+        now = time.monotonic()
+        self._publish_status()
+
+        if self.state == MissionState.IDLE:
+            self._transition(MissionState.WAITING_FOR_VEHICLE, "startup")
+            return
+
+        if self.state in self.ACTIVE_STATES and self._active_safety_failure(now):
+            self._transition(MissionState.FAILSAFE, "critical_safety_state")
+
+        if (
+            self.state in self.ACTIVE_STATES
+            and self.state not in {
+                MissionState.PAUSED,
+                MissionState.FAILSAFE,
+            }
+            and now - self.state_started_at > self.state_timeout_sec
+        ):
+            self._transition(MissionState.FAILSAFE, "state_timeout")
+
+        if self.state == MissionState.WAITING_FOR_VEHICLE:
+            if self._ready_to_start(now):
+                self._transition(MissionState.READY, "vehicle_and_safety_ready")
+        elif self.state == MissionState.READY:
+            if not self._ready_to_start(now):
+                self._transition(
+                    MissionState.WAITING_FOR_VEHICLE,
+                    "readiness_lost",
+                )
+        elif self.state == MissionState.ARMING:
+            self._publish_takeoff_setpoint()
+            self._request_mode()
+            self._request_vehicle(self.arm_client, "arm", "mission start")
+            if self.vehicle_state and self.vehicle_state.armed:
+                self._transition(MissionState.TAKEOFF, "vehicle_armed")
+        elif self.state == MissionState.TAKEOFF:
+            self._publish_takeoff_setpoint()
+            if self._reached_takeoff_altitude():
+                self._transition(
+                    MissionState.WAYPOINT_MISSION,
+                    "takeoff_altitude_reached",
+                )
+        elif self.state == MissionState.WAYPOINT_MISSION:
+            self._execute_waypoint_mission()
+        elif self.state == MissionState.PAUSED:
+            if self.pause_position:
+                self._publish_setpoint(self.pause_position)
+        elif self.state == MissionState.LANDING:
+            self._request_vehicle(self.land_client, "land", "mission landing")
+            if self.vehicle_state and self.vehicle_state.landed:
+                self._transition(MissionState.DISARMING, "vehicle_landed")
+        elif self.state == MissionState.DISARMING:
+            self._request_vehicle(
+                self.disarm_client, "disarm", "mission complete"
+            )
+            if self.vehicle_state and not self.vehicle_state.armed:
+                self._transition(MissionState.COMPLETE, "vehicle_disarmed")
+        elif self.state == MissionState.FAILSAFE:
+            self._request_vehicle(
+                self.land_client, "failsafe_land", "mission failsafe"
+            )
+
+    def _execute_waypoint_mission(self):
+        if self.current_waypoint_index >= len(self.waypoints):
+            next_state = (
+                MissionState.LANDING
+                if self.land_after_mission
+                else MissionState.COMPLETE
+            )
+            self._transition(next_state, "waypoint_plan_complete")
+            return
+
+        waypoint = self.waypoints[self.current_waypoint_index]
+        self._publish_setpoint(waypoint)
+        if self._distance_to(waypoint) <= self.acceptance_radius:
+            self.current_waypoint_index += 1
+            self._publish_event(
+                MissionEvent.INFO,
+                "waypoint_reached",
+                self.state.name,
+                self.state.name,
+                f"waypoint_{self.current_waypoint_index - 1}",
+            )
+
+    def _handle_start(self, request, response):
+        now = time.monotonic()
+        if self.state not in {MissionState.READY, MissionState.COMPLETE}:
+            return self._mission_reject(response, "Mission is not ready")
+        if not self._ready_to_start(now):
+            return self._mission_reject(
+                response, "Vehicle or safety state is not ready"
+            )
+
+        target = takeoff_target(self.vehicle_state, self.takeoff_altitude)
+        if target is None:
+            return self._mission_reject(
+                response, "Valid local position is required"
+            )
+        self.takeoff_origin = (target[0], target[1])
+        self.pause_position = None
+        self.current_waypoint_index = 0
+        self._transition(
+            MissionState.ARMING, request.reason or "start_requested"
+        )
+        return self._mission_accept(response, "Mission start accepted")
+
+    def _handle_pause(self, request, response):
+        if self.state != MissionState.WAYPOINT_MISSION:
+            return self._mission_reject(response, "Mission is not pausable")
+        position = self._vehicle_position()
+        if position is None:
+            return self._mission_reject(
+                response, "Valid local position is required"
+            )
+        self.pause_position = position
+        self._transition(
+            MissionState.PAUSED, request.reason or "pause_requested"
+        )
+        return self._mission_accept(response, "Mission paused")
+
+    def _handle_resume(self, request, response):
+        if self.state != MissionState.PAUSED:
+            return self._mission_reject(response, "Mission is not resumable")
+        if not self._ready_to_fly(time.monotonic()):
+            return self._mission_reject(response, "Safety state prevents resume")
+        self.pause_position = None
+        self._transition(
+            MissionState.WAYPOINT_MISSION,
+            request.reason or "resume_requested",
+        )
+        return self._mission_accept(response, "Mission resumed")
+
+    def _handle_abort(self, request, response):
+        if self.state not in self.ACTIVE_STATES - {MissionState.FAILSAFE}:
+            return self._mission_reject(response, "Mission is not abortable")
+        self._transition(
+            MissionState.FAILSAFE, request.reason or "abort_requested"
+        )
+        return self._mission_accept(response, "Mission abort accepted")
+
+    def _transition(self, new_state, reason):
+        if self.state == new_state:
+            return
+        old_state = self.state
+        self.state = new_state
+        self.state_reason = reason
+        self.state_started_at = time.monotonic()
+        severity = (
+            MissionEvent.ERROR
+            if new_state == MissionState.FAILSAFE
+            else MissionEvent.INFO
+        )
+        self._publish_event(
+            severity,
+            "state_transition",
+            old_state.name,
+            new_state.name,
+            reason,
+        )
+        self.get_logger().info(
+            f"Transition: {old_state.name} -> {new_state.name} ({reason})"
+        )
+        self._publish_status()
+
+    def _publish_takeoff_setpoint(self):
+        if self.takeoff_origin is None:
+            return
+        self._publish_setpoint(
+            (
+                self.takeoff_origin[0],
+                self.takeoff_origin[1],
+                -abs(self.takeoff_altitude),
+            )
+        )
+
+    def _publish_setpoint(self, position):
+        msg = PositionSetpoint()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = "local_ned"
+        msg.position.x, msg.position.y, msg.position.z = position
+        msg.yaw = math.nan
+        msg.yaw_valid = False
+        self.setpoint_pub.publish(msg)
+
+    def _publish_status(self):
+        msg = MissionStatus()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.state = int(self.state)
+        msg.state_name = self.state.name
+        msg.state_reason = self.state_reason
+        msg.current_waypoint_index = self.current_waypoint_index
+        msg.waypoint_count = len(self.waypoints)
+        msg.startable = self.state in {
+            MissionState.READY,
+            MissionState.COMPLETE,
+        } and self._ready_to_start(time.monotonic())
+        msg.pausable = self.state == MissionState.WAYPOINT_MISSION
+        msg.resumable = (
+            self.state == MissionState.PAUSED
+            and self._ready_to_fly(time.monotonic())
+        )
+        msg.abortable = (
+            self.state in self.ACTIVE_STATES
+            and self.state != MissionState.FAILSAFE
+        )
+        self.status_pub.publish(msg)
+
+    def _publish_event(
+        self, severity, event_type, from_state, to_state, reason
+    ):
+        msg = MissionEvent()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.severity = severity
+        msg.event_type = event_type
+        msg.from_state = from_state
+        msg.to_state = to_state
+        msg.reason = reason
+        self.event_pub.publish(msg)
+
+    def _request_mode(self):
+        if not self.mode_client.service_is_ready():
+            return
+        if self._rate_limited("mode", 1.0):
+            return
+        request = SetControlMode.Request()
+        request.mode = SetControlMode.Request.OFFBOARD_POSITION
+        request.reason = "mission active"
+        self.mode_client.call_async(request)
+
+    def _request_vehicle(self, client, key, reason):
+        if not client.service_is_ready() or self._rate_limited(key, 1.0):
+            return
+        request = VehicleCommand.Request()
+        request.reason = reason
+        client.call_async(request)
+
+    def _ready_to_start(self, now):
+        return ready_to_start(
+            self.vehicle_state,
+            self._vehicle_state_fresh(now),
+            self.safety_status,
+            self._safety_status_fresh(now),
+        )
+
+    def _ready_to_fly(self, now):
+        return ready_to_fly(
+            self.vehicle_state,
+            self._vehicle_state_fresh(now),
+            self.safety_status,
+            self._safety_status_fresh(now),
+        )
+
+    def _active_safety_failure(self, now):
+        if now - self.started_at < self.safety_startup_grace_sec:
+            return False
+        return not self._ready_to_fly(now)
+
+    def _vehicle_state_fresh(self, now):
+        return (
+            self.last_vehicle_state_time is not None
+            and now - self.last_vehicle_state_time
+            <= self.vehicle_state_timeout_sec
+        )
+
+    def _safety_status_fresh(self, now):
+        return (
+            self.last_safety_status_time is not None
+            and now - self.last_safety_status_time
+            <= self.safety_status_timeout_sec
+        )
+
+    def _vehicle_position(self):
+        if not self.vehicle_state or not self.vehicle_state.local_position_valid:
+            return None
+        return (
+            float(self.vehicle_state.position.x),
+            float(self.vehicle_state.position.y),
+            float(self.vehicle_state.position.z),
+        )
+
+    def _reached_takeoff_altitude(self):
+        position = self._vehicle_position()
+        if position is None:
+            return False
+        return abs(position[2] + abs(self.takeoff_altitude)) <= 0.35
+
+    def _distance_to(self, waypoint):
+        position = self._vehicle_position()
+        if position is None:
+            return math.inf
+        return math.sqrt(
+            sum((current - target) ** 2
+                for current, target in zip(position, waypoint))
+        )
+
+    def _vehicle_state_cb(self, msg):
+        self.vehicle_state = msg
+        self.last_vehicle_state_time = time.monotonic()
+
+    def _safety_status_cb(self, msg):
+        self.safety_status = msg
+        self.last_safety_status_time = time.monotonic()
+
+    def _rate_limited(self, key, interval):
+        now = time.monotonic()
+        last = self.last_service_request.get(key, 0.0)
+        if now - last < interval:
+            return True
+        self.last_service_request[key] = now
+        return False
+
+    def _mission_accept(self, response, message):
+        response.accepted = True
+        response.message = message
+        response.resulting_state = int(self.state)
+        return response
+
+    def _mission_reject(self, response, message):
+        response.accepted = False
+        response.message = message
+        response.resulting_state = int(self.state)
+        return response
+
+    @staticmethod
+    def _load_config(config_path):
         if not config_path:
             raise RuntimeError("mission_config parameter is required")
-
         path = Path(config_path)
-
         if not path.exists():
             raise FileNotFoundError(f"Mission config not found: {path}")
-
-        with open(path, "r", encoding="utf-8") as f:
-            config = yaml.safe_load(f)
-
-        if not isinstance(config, dict):
-            raise ValueError("Mission config root must be a mapping")
-
-        if "mission" not in config:
-            raise ValueError("Mission config must contain 'mission' section")
-
+        with path.open("r", encoding="utf-8") as config_file:
+            config = yaml.safe_load(config_file)
+        if not isinstance(config, dict) or "mission" not in config:
+            raise ValueError("Mission config must contain a mission mapping")
         return config
 
-    def _validate_mission_config(self):
-        mission_cfg = self.config["mission"]
-        required = [
-            "takeoff_altitude",
-            "waypoints",
-            "waypoint_acceptance_radius",
-            "state_timeout_sec",
-            "land_after_mission",
-        ]
-
-        missing = [k for k in required if k not in mission_cfg]
-        if missing:
-            raise ValueError(f"Missing mission config keys: {missing}")
-
+    def _validate_config(self):
         if self.takeoff_altitude <= 0.0:
             raise ValueError("mission.takeoff_altitude must be > 0")
         if self.acceptance_radius <= 0.0:
             raise ValueError("mission.waypoint_acceptance_radius must be > 0")
         if self.state_timeout_sec <= 0.0:
             raise ValueError("mission.state_timeout_sec must be > 0")
-
-        if not isinstance(mission_cfg["waypoints"], list) or not mission_cfg["waypoints"]:
-            raise ValueError("mission.waypoints must be a non-empty list")
-
-        for i, wp in enumerate(self.waypoints):
-            if len(wp) != 3:
-                raise ValueError(f"Waypoint {i} must be [x, y, z]")
-
-            x, y, z = wp
-            for v in (x, y, z):
-                if not isinstance(v, (int, float)):
-                    raise ValueError(
-                        f"Waypoint {i} contains non-numeric values")
-
-            if z > 0.0:
+        if not self.waypoints:
+            raise ValueError("mission.waypoints must not be empty")
+        for index, waypoint in enumerate(self.waypoints):
+            if len(waypoint) != 3:
+                raise ValueError(f"Waypoint {index} must have three values")
+            if waypoint[2] > 0.0:
                 raise ValueError(
-                    f"Waypoint {i} has z={z}; expected NED convention (z <= 0)"
+                    f"Waypoint {index} must use NED z <= 0"
                 )
-
-        # Guard against immediate completion due to inconsistent altitude signs.
-        if math.isclose(self.takeoff_target_z_ned, 0.0, abs_tol=1e-6):
-            raise ValueError("Takeoff target z cannot be zero")
-
-    def transition_to(self, new_state: MissionState):
-        if self.state == new_state:
-            return
-
-        self.get_logger().info(
-            f"Transition: {self.state.name} -> {new_state.name}")
-        self.state = new_state
-        self.state_start_time = time.time()
-
-    def state_timed_out(self) -> bool:
-        return time.time() - self.state_start_time > self.state_timeout_sec
-
-    def control_loop(self):
-        self.px4.update()
-        self.publish_basic_telemetry()
-
-        if self.should_enter_failsafe():
-            self.transition_to(MissionState.FAILSAFE)
-
-        if self.state_timed_out() and self.state not in [
-            MissionState.IDLE,
-            MissionState.WAITING_FOR_PX4,
-            MissionState.READY,
-            MissionState.PAUSED,
-            MissionState.COMPLETE,
-            MissionState.FAILSAFE,
-        ]:
-            self.get_logger().error(f"State timeout in {self.state.name}")
-            self.transition_to(MissionState.FAILSAFE)
-
-        if self.state == MissionState.IDLE:
-            self.transition_to(MissionState.WAITING_FOR_PX4)
-
-        elif self.state == MissionState.WAITING_FOR_PX4:
-            if self.px4.is_connected() and self.px4.has_local_position():
-                self.get_logger().info("PX4 telemetry ready")
-                self.transition_to(MissionState.READY)
-
-        elif self.state == MissionState.READY:
-            pass
-
-        elif self.state == MissionState.ARMING:
-            self.px4.request_takeoff(self.takeoff_target_z_ned)
-
-            if not self.px4.preflight_checks_pass():
-                self.px4.log_waiting_for_preflight()
-                return
-
-            self.px4.request_arm()
-            if self.px4.is_armed():
-                self.transition_to(MissionState.TAKEOFF)
-
-        elif self.state == MissionState.TAKEOFF:
-            self.px4.request_takeoff(self.takeoff_target_z_ned)
-            if self.px4.reached_takeoff_altitude():
-                self.transition_to(MissionState.WAYPOINT_MISSION)
-
-        elif self.state == MissionState.WAYPOINT_MISSION:
-            self.execute_waypoint_mission()
-
-        elif self.state == MissionState.PAUSED:
-            pass
-
-        elif self.state == MissionState.LANDING:
-            self.px4.request_land()
-            if self.px4.is_landed():
-                self.transition_to(MissionState.DISARMING)
-
-        elif self.state == MissionState.DISARMING:
-            self.px4.request_disarm()
-            if self.px4.is_disarmed():
-                self.transition_to(MissionState.COMPLETE)
-
-        elif self.state == MissionState.COMPLETE:
-            self.handle_complete()
-
-        elif self.state == MissionState.FAILSAFE:
-            self.handle_failsafe()
-
-    def execute_waypoint_mission(self):
-        if self.current_waypoint_index >= len(self.waypoints):
-            self.get_logger().info("All waypoints reached")
-
-            if self.land_after_mission:
-                self.transition_to(MissionState.LANDING)
-            else:
-                self.transition_to(MissionState.COMPLETE)
-
-            return
-
-        waypoint = self.waypoints[self.current_waypoint_index]
-        self.px4.request_goto_waypoint(*waypoint)
-
-        distance = self.px4.distance_to(waypoint)
-
-        if distance <= self.acceptance_radius:
-            self.get_logger().info(
-                f"Reached waypoint {self.current_waypoint_index}: {waypoint}"
-            )
-            self.current_waypoint_index += 1
-
-    def handle_complete(self):
-        if self.complete_handled:
-            return
-
-        self.complete_handled = True
-        self.get_logger().info("Mission complete")
-
-        if self.shutdown_on_complete:
-            self.get_logger().info("Shutting down mission_manager")
-            rclpy.shutdown()
-
-    def handle_failsafe(self):
-        if self.px4.is_landed():
-            self.px4.request_disarm()
-            self.failsafe_executed = True
-            return
-
-        if not self.failsafe_executed:
-            self.get_logger().warn("Failsafe active: commanding emergency landing")
-            self.failsafe_executed = True
-
-        self.px4.request_land()
-
-    def should_enter_failsafe(self) -> bool:
-        if self.state in [
-            MissionState.IDLE,
-            MissionState.WAITING_FOR_PX4,
-            MissionState.READY,
-            MissionState.COMPLETE,
-            MissionState.FAILSAFE,
-        ]:
-            return False
-
-        if self.px4.in_px4_failsafe():
-            self.get_logger().error("PX4 reported failsafe")
-            return True
-
-        if self.mission_started and not self.px4.is_connected():
-            self.get_logger().error("PX4 telemetry lost during mission")
-            return True
-
-        return False
-
-    def publish_basic_telemetry(self):
-        now = time.time()
-        if now - self.last_telemetry_publish_time < 1.0:
-            return
-
-        self.last_telemetry_publish_time = now
-        state = self.px4.get_state()
-        msg = String()
-        msg.data = json.dumps(
-            {
-                "mission_state": self.state.name,
-                "current_waypoint_index": self.current_waypoint_index,
-                "startable": self.can_start(),
-                "pausable": self.can_pause(),
-                "resumable": self.can_resume(),
-                "abortable": self.can_abort(),
-                "connected": state.connected,
-                "armed": state.armed,
-                "landed": state.landed,
-                "nav_state": state.nav_state,
-                "failsafe": state.failsafe,
-                "preflight_checks_pass": state.preflight_checks_pass,
-                "local_position_valid": state.local_position_valid,
-                "position_ned": {
-                    "x": self.json_number(state.x),
-                    "y": self.json_number(state.y),
-                    "z": self.json_number(state.z),
-                },
-                "velocity_ned": {
-                    "x": self.json_number(state.vx),
-                    "y": self.json_number(state.vy),
-                    "z": self.json_number(state.vz),
-                },
-            }
-        )
-        self.telemetry_pub.publish(msg)
-
-    def handle_start_request(self, request, response):
-        del request
-
-        if not self.can_start():
-            response.success = False
-            response.message = f"Mission cannot start from {self.state.name}"
-            return response
-
-        self.get_logger().info("Mission start requested")
-        self.current_waypoint_index = 0
-        self.failsafe_executed = False
-        self.complete_handled = False
-        self.mission_started = True
-        self.paused_from_state = None
-        self.px4.takeoff_origin_xy = None
-        self.transition_to(MissionState.ARMING)
-        response.success = True
-        response.message = "Mission start accepted"
-        return response
-
-    def handle_pause_request(self, request, response):
-        del request
-
-        if not self.can_pause():
-            response.success = False
-            response.message = f"Mission cannot pause from {self.state.name}"
-            return response
-
-        if not self.px4.hold_current_position():
-            response.success = False
-            response.message = "Cannot pause without valid local position"
-            return response
-
-        self.get_logger().warn("Mission pause requested")
-        self.paused_from_state = self.state
-        self.transition_to(MissionState.PAUSED)
-        response.success = True
-        response.message = "Mission paused"
-        return response
-
-    def handle_resume_request(self, request, response):
-        del request
-
-        if not self.can_resume():
-            response.success = False
-            response.message = f"Mission cannot resume from {self.state.name}"
-            return response
-
-        resume_state = self.paused_from_state or MissionState.WAYPOINT_MISSION
-        self.get_logger().info("Mission resume requested")
-        self.paused_from_state = None
-        self.transition_to(resume_state)
-        response.success = True
-        response.message = "Mission resumed"
-        return response
-
-    def handle_abort_request(self, request, response):
-        del request
-
-        if not self.can_abort():
-            response.success = False
-            response.message = f"Mission is already {self.state.name}"
-            return response
-
-        self.get_logger().warn("Mission abort requested")
-        self.transition_to(MissionState.FAILSAFE)
-        response.success = True
-        response.message = "Mission abort accepted"
-        return response
-
-    def can_start(self) -> bool:
-        return self.state in [MissionState.READY, MissionState.COMPLETE]
-
-    def can_pause(self) -> bool:
-        return self.state == MissionState.WAYPOINT_MISSION
-
-    def can_resume(self) -> bool:
-        return self.state == MissionState.PAUSED
-
-    def can_abort(self) -> bool:
-        return self.state not in [
-            MissionState.IDLE,
-            MissionState.WAITING_FOR_PX4,
-            MissionState.READY,
-            MissionState.COMPLETE,
-            MissionState.FAILSAFE,
-        ]
-
-    def json_number(self, value):
-        if isinstance(value, float) and not math.isfinite(value):
-            return None
-
-        return value
 
 
 def main(args=None):

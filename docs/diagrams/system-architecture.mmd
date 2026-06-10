@@ -1,5 +1,13 @@
 flowchart LR
     QGC[QGroundControl] <-- MAVLink --> PX4[PX4 SITL]
     PX4 <-- uXRCE-DDS --> Agent[Micro XRCE-DDS Agent]
-    Agent <-- DDS/ROS2 --> Mission[mission_manager]
+    Agent <-- px4_msgs --> Bridge[flight_controller_bridge]
+    Bridge <-- autonomy_interfaces --> Mission[mission_manager]
+    Bridge --> Safety[safety_manager]
+    Mission --> Safety
+    Bridge --> Telemetry[telemetry_node]
+    Mission --> Telemetry
+    Safety --> Telemetry
+    Bridge --> Visualization[visualization_node]
+    Mission --> Visualization
     PX4 --> Gazebo[Gazebo Simulation]

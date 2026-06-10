@@ -1,53 +1,34 @@
 # PX4 Integration
 
-This document records the assumptions and interfaces between ROS2 mission logic
-and PX4.
+`flight_controller_bridge` is the only project package that communicates with
+PX4 through `px4_msgs`.
 
-## Communication Path
+## PX4 Topics
 
-PX4 publishes and receives uORB data through uXRCE-DDS. The Micro XRCE-DDS
-Agent exposes those interfaces to ROS2 using `px4_msgs`.
-
-```text
-PX4 SITL <-> Micro XRCE-DDS Agent <-> ROS2 nodes
-```
-
-## Current PX4 Topics Used By Mission Manager
-
-Published by ROS2:
-
-| Topic | Message | Purpose |
+| Topic | Direction | Purpose |
 |---|---|---|
-| `/fmu/in/vehicle_command` | `px4_msgs/msg/VehicleCommand` | Arm, disarm, land, set mode |
-| `/fmu/in/offboard_control_mode` | `px4_msgs/msg/OffboardControlMode` | Keep PX4 in position offboard mode |
-| `/fmu/in/trajectory_setpoint` | `px4_msgs/msg/TrajectorySetpoint` | Command local position setpoints |
+| `/fmu/in/vehicle_command` | Bridge to PX4 | Arm, disarm, land, set mode |
+| `/fmu/in/offboard_control_mode` | Bridge to PX4 | Offboard heartbeat |
+| `/fmu/in/trajectory_setpoint` | Bridge to PX4 | Local NED setpoints |
+| `/fmu/out/vehicle_status_v1` | PX4 to bridge | Arming, mode, failsafe, preflight |
+| `/fmu/out/vehicle_local_position_v1` | PX4 to bridge | Position and velocity |
+| `/fmu/out/vehicle_land_detected` | PX4 to bridge | Landed state |
 
-Subscribed by ROS2:
+These names are bridge parameters, allowing multi-vehicle topic remapping
+without changing mission or support nodes.
 
-| Topic | Message | Purpose |
-|---|---|---|
-| `/fmu/out/vehicle_status_v1` | `px4_msgs/msg/VehicleStatus` | Arming, nav state, failsafe, preflight |
-| `/fmu/out/vehicle_local_position_v1` | `px4_msgs/msg/VehicleLocalPosition` | Local NED position and velocity |
-| `/fmu/out/vehicle_land_detected` | `px4_msgs/msg/VehicleLandDetected` | Landed state |
+## Normalized Boundary
 
-## Coordinate Convention
+The bridge publishes `autonomy_interfaces/msg/VehicleState` and exposes typed
+vehicle command services. Other packages do not depend on PX4 constants, topic
+names, or QoS.
 
-The mission manager uses PX4 local NED coordinates:
+## Offboard Loss Handling
 
-- `x`: north/local forward axis
-- `y`: east/local right axis
-- `z`: down axis
+The bridge streams fresh position setpoints at 10 Hz. After 500 ms without a
+setpoint, it captures and streams the latest valid position for two seconds,
+then commands landing. If local position is invalid, landing is immediate.
+Landing remains latched until the vehicle is landed and a new explicit
+offboard-mode request is accepted.
 
-Altitude above the local origin is negative `z`. For example, 5 meters above the
-origin is represented as `z = -5.0`.
-
-## Offboard Control Assumptions
-
-The current implementation uses position-only offboard control. It sends
-`OffboardControlMode` with `position = true` and publishes
-`TrajectorySetpoint.position`.
-
-## Documentation TODO
-
-Add version compatibility notes for PX4, `px4_msgs`, topic names, and QoS
-settings whenever those dependencies are pinned or upgraded.
+PX4 native failsafes remain enabled and authoritative.

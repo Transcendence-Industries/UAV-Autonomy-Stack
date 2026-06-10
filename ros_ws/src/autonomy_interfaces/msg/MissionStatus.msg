@@ -1,0 +1,22 @@
+uint8 IDLE=0
+uint8 WAITING_FOR_VEHICLE=1
+uint8 READY=2
+uint8 ARMING=3
+uint8 TAKEOFF=4
+uint8 WAYPOINT_MISSION=5
+uint8 PAUSED=6
+uint8 LANDING=7
+uint8 DISARMING=8
+uint8 COMPLETE=9
+uint8 FAILSAFE=10
+
+std_msgs/Header header
+uint8 state
+string state_name
+string state_reason
+uint32 current_waypoint_index
+uint32 waypoint_count
+bool startable
+bool pausable
+bool resumable
+bool abortable

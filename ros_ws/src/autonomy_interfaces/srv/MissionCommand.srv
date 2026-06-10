@@ -1,0 +1,5 @@
+string reason
+---
+bool accepted
+string message
+uint8 resulting_state

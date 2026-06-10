@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>flight_controller_bridge</name>
+  <version>0.1.0</version>
+  <description>PX4-facing bridge for the UAV autonomy stack.</description>
+  <maintainer email="maintainer@example.com">UAV Autonomy Stack</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>autonomy_interfaces</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>px4_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

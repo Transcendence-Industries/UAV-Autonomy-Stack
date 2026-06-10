@@ -20,18 +20,12 @@
   <!-- Core ROS2 runtime -->
   <exec_depend>rclpy</exec_depend>
 
-  <!-- ROS message dependencies -->
-  <exec_depend>std_msgs</exec_depend>
-  <exec_depend>std_srvs</exec_depend>
-  <exec_depend>geometry_msgs</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
-  <exec_depend>px4_msgs</exec_depend>
+  <exec_depend>autonomy_interfaces</exec_depend>
 
   <!-- Launch system -->
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
 
-  <!-- YAML config parsing -->
   <exec_depend>python3-yaml</exec_depend>
 
   <!-- Testing -->

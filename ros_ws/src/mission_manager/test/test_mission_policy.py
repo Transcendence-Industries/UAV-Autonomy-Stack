@@ -1,0 +1,49 @@
+from types import SimpleNamespace
+
+from mission_manager.mission_policy import (
+    ready_to_start,
+    takeoff_target,
+)
+
+
+def vehicle(**overrides):
+    values = {
+        "connected": True,
+        "local_position_valid": True,
+        "failsafe": False,
+        "armed": False,
+        "landed": True,
+        "preflight_checks_pass": True,
+        "position": SimpleNamespace(x=3.0, y=4.0, z=-0.1),
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def safety(**overrides):
+    values = {"healthy": True, "severity": 0, "NOMINAL": 0}
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_start_requires_nominal_fresh_inputs():
+    assert ready_to_start(vehicle(), True, safety(), True)
+    assert not ready_to_start(vehicle(), False, safety(), True)
+    assert not ready_to_start(vehicle(), True, safety(healthy=False), True)
+
+
+def test_start_rejects_armed_or_failed_preflight_vehicle():
+    assert not ready_to_start(vehicle(armed=True), True, safety(), True)
+    assert not ready_to_start(
+        vehicle(preflight_checks_pass=False), True, safety(), True
+    )
+
+
+def test_takeoff_target_uses_current_xy_and_negative_altitude():
+    assert takeoff_target(vehicle(), 5.0) == (3.0, 4.0, -5.0)
+
+
+def test_takeoff_target_requires_valid_position():
+    assert takeoff_target(
+        vehicle(local_position_valid=False), 5.0
+    ) is None

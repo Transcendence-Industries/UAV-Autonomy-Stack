@@ -1,87 +1,47 @@
 # Mission Manager
 
-The `mission_manager` package owns the current high-level autonomous mission
-logic. It runs as a ROS2 node and communicates with PX4 through `px4_msgs`
-topics exposed by Micro XRCE-DDS.
+The `mission_manager` package owns high-level mission policy and has no
+dependency on `px4_msgs`.
 
 ## Responsibilities
 
-- Wait for PX4 telemetry and local position validity
-- Accept explicit mission control service calls
-- Arm and enter offboard mode
-- Command takeoff and waypoint setpoints
-- Pause by holding current position
-- Land and disarm at mission completion
-- Enter failsafe landing on abort, timeout, PX4 failsafe, or telemetry loss
+- Consume normalized `vehicle/state` and `safety/status`
+- Capture takeoff origin X/Y from fresh vehicle state
+- Publish takeoff, waypoint, and pause-hold position setpoints
+- Provide typed start, pause, resume, and abort services
+- Publish typed mission status and transition events
+- Request arm, disarm, land, and offboard mode from the bridge
 
 ## Mission States
 
-- `IDLE`
-- `WAITING_FOR_PX4`
-- `READY`
-- `ARMING`
-- `TAKEOFF`
-- `WAYPOINT_MISSION`
-- `PAUSED`
-- `LANDING`
-- `DISARMING`
-- `COMPLETE`
-- `FAILSAFE`
+`IDLE`, `WAITING_FOR_VEHICLE`, `READY`, `ARMING`, `TAKEOFF`,
+`WAYPOINT_MISSION`, `PAUSED`, `LANDING`, `DISARMING`, `COMPLETE`, and
+`FAILSAFE`.
+
+Each transition records a reason in `mission/status` and `mission/events`.
 
 ## Services
 
-All mission-control services use `std_srvs/srv/Trigger`.
+All mission services use `autonomy_interfaces/srv/MissionCommand`:
 
 | Service | Purpose |
 |---|---|
-| `/mission_manager/start` | Start a mission from `READY` or `COMPLETE` |
-| `/mission_manager/pause` | Pause an active waypoint mission |
-| `/mission_manager/resume` | Resume from `PAUSED` |
-| `/mission_manager/abort` | Enter failsafe landing from an active mission state |
+| `mission/start` | Start from a healthy `READY` or `COMPLETE` state |
+| `mission/pause` | Hold current local position |
+| `mission/resume` | Resume waypoint progression when safety is nominal |
+| `mission/abort` | Enter failsafe landing |
 
-## Telemetry
+## Readiness
 
-Telemetry is published as JSON on:
+Mission start requires fresh vehicle and safety messages, connected PX4,
+valid local position, passed preflight checks, a landed/disarmed vehicle, and
+nominal safety status.
 
-```text
-/mission_manager/telemetry
-```
-
-The payload currently includes mission state, current waypoint index, service
-availability booleans, PX4 connection/arming/landing state, failsafe status,
-preflight-check state, local-position validity, and local NED position/velocity.
+Default freshness values are defined in
+`autonomy_support/config/system.yaml`.
 
 ## Configuration
 
-Default mission configuration:
-
-```text
-ros_ws/src/mission_manager/configs/mission.yaml
-```
-
-The mission config currently supports:
-
-| Key | Meaning |
-|---|---|
-| `mission.takeoff_altitude` | Positive takeoff altitude in meters |
-| `mission.waypoint_acceptance_radius` | Distance threshold for waypoint completion |
-| `mission.state_timeout_sec` | Timeout for active mission states |
-| `mission.waypoints` | Local NED waypoints as `[x, y, z]` |
-| `mission.land_after_mission` | Whether to land after final waypoint |
-
-Waypoints use PX4 local NED convention. Altitude above the origin is represented
-by negative `z` values.
-
-## Launch
-
-```bash
-ros2 launch mission_manager mission_manager.launch.py
-```
-
-The launch file passes the installed default `mission.yaml` as the
-`mission_config` parameter.
-
-## Documentation TODO
-
-Add sequence diagrams for start, pause/resume, abort, and failsafe behavior once
-the mission manager API stabilizes.
+Mission waypoints remain in
+`ros_ws/src/mission_manager/configs/mission.yaml`. Coordinates use local NED,
+so altitude above the origin has negative Z.
