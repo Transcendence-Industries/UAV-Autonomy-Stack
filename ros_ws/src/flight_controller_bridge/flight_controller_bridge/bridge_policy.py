@@ -7,6 +7,25 @@ class StaleSetpointAction(Enum):
     LAND = "land"
 
 
+def telemetry_connected(
+    now,
+    last_status_time,
+    last_position_time,
+    last_land_time,
+    vehicle_status_timeout_sec,
+    position_timeout_sec,
+    land_detected_timeout_sec,
+):
+    return (
+        last_status_time is not None
+        and now - last_status_time <= vehicle_status_timeout_sec
+        and last_position_time is not None
+        and now - last_position_time <= position_timeout_sec
+        and last_land_time is not None
+        and now - last_land_time <= land_detected_timeout_sec
+    )
+
+
 def choose_setpoint_action(
     now,
     last_setpoint_time,

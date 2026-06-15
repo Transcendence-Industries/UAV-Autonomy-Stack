@@ -1,6 +1,8 @@
 flight_controller_bridge:
   ros__parameters:
     vehicle_state_timeout_sec: 0.5
+    vehicle_status_timeout_sec: 0.75
+    land_detected_timeout_sec: 2.0
     setpoint_timeout_sec: 0.5
     stale_setpoint_hold_sec: 2.0
     setpoint_rate_hz: 10.0

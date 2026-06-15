@@ -12,7 +12,17 @@ services:
       RMW_IMPLEMENTATION: rmw_fastrtps_cpp
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
-    command: bash -lc "cd /opt/PX4-Autopilot && make px4_sitl gz_x500"
+    command: >-
+      bash -lc '
+        cd /opt/PX4-Autopilot;
+        make px4_sitl gz_x500 &
+        until build/px4_sitl_default/bin/px4-param show NAV_DLL_ACT
+          >/dev/null 2>&1; do sleep 1; done;
+        sleep 5;
+        build/px4_sitl_default/bin/px4-param set NAV_DLL_ACT 0;
+        build/px4_sitl_default/bin/px4-param set COM_ARM_SDCARD 0;
+        wait
+      '
 
   microdds_agent:
     image: uav-base:latest

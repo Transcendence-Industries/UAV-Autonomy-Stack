@@ -34,8 +34,10 @@ All mission services use `autonomy_interfaces/srv/MissionCommand`:
 ## Readiness
 
 Mission start requires fresh vehicle and safety messages, connected PX4,
-valid local position, passed preflight checks, a landed/disarmed vehicle, and
-nominal safety status.
+valid local position, a landed/disarmed vehicle, and nominal safety status.
+After start is accepted, the mission publishes the takeoff setpoint and requests
+offboard mode. The bridge does not send the arm command until PX4 reports that
+preflight checks pass.
 
 Default freshness values are defined in
 `autonomy_support/config/system.yaml`.

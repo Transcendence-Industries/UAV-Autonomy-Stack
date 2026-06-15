@@ -32,9 +32,12 @@ def test_start_requires_nominal_fresh_inputs():
     assert not ready_to_start(vehicle(), True, safety(healthy=False), True)
 
 
-def test_start_rejects_armed_or_failed_preflight_vehicle():
+def test_start_rejects_armed_vehicle():
     assert not ready_to_start(vehicle(armed=True), True, safety(), True)
-    assert not ready_to_start(
+
+
+def test_start_allows_bridge_to_establish_offboard_before_preflight_passes():
+    assert ready_to_start(
         vehicle(preflight_checks_pass=False), True, safety(), True
     )
 

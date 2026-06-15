@@ -18,7 +18,6 @@ def ready_to_start(vehicle, vehicle_fresh, safety, safety_fresh):
     ) and bool(
         not vehicle.armed
         and vehicle.landed
-        and vehicle.preflight_checks_pass
     )
 
 

@@ -6,4 +6,5 @@ ros_ws/install/
 ros_ws/log/
 
 __pycache__/
+.pytest_cache/
 *.pyc

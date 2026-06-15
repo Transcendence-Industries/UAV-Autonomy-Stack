@@ -28,6 +28,7 @@ from rclpy.qos import (
 from flight_controller_bridge.bridge_policy import (
     StaleSetpointAction,
     choose_setpoint_action,
+    telemetry_connected,
 )
 
 
@@ -39,6 +40,8 @@ class FlightControllerBridge(Node):
         super().__init__("flight_controller_bridge")
 
         self.declare_parameter("vehicle_state_timeout_sec", 0.5)
+        self.declare_parameter("vehicle_status_timeout_sec", 0.75)
+        self.declare_parameter("land_detected_timeout_sec", 2.0)
         self.declare_parameter("setpoint_timeout_sec", 0.5)
         self.declare_parameter("stale_setpoint_hold_sec", 2.0)
         self.declare_parameter("setpoint_rate_hz", 10.0)
@@ -66,6 +69,12 @@ class FlightControllerBridge(Node):
 
         self.vehicle_state_timeout_sec = float(
             self.get_parameter("vehicle_state_timeout_sec").value
+        )
+        self.vehicle_status_timeout_sec = float(
+            self.get_parameter("vehicle_status_timeout_sec").value
+        )
+        self.land_detected_timeout_sec = float(
+            self.get_parameter("land_detected_timeout_sec").value
         )
         self.setpoint_timeout_sec = float(
             self.get_parameter("setpoint_timeout_sec").value
@@ -414,14 +423,14 @@ class FlightControllerBridge(Node):
 
     def _connected(self, now=None):
         now = time.monotonic() if now is None else now
-        return all(
-            timestamp is not None
-            and now - timestamp <= self.vehicle_state_timeout_sec
-            for timestamp in (
-                self.last_status_time,
-                self.last_position_time,
-                self.last_land_time,
-            )
+        return telemetry_connected(
+            now=now,
+            last_status_time=self.last_status_time,
+            last_position_time=self.last_position_time,
+            last_land_time=self.last_land_time,
+            vehicle_status_timeout_sec=self.vehicle_status_timeout_sec,
+            position_timeout_sec=self.vehicle_state_timeout_sec,
+            land_detected_timeout_sec=self.land_detected_timeout_sec,
         )
 
     def _current_position(self):

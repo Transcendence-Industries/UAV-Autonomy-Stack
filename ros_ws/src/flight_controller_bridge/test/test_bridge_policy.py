@@ -1,7 +1,44 @@
 from flight_controller_bridge.bridge_policy import (
     StaleSetpointAction,
     choose_setpoint_action,
+    telemetry_connected,
 )
+
+
+def test_connection_allows_slower_land_detection_updates():
+    assert telemetry_connected(
+        now=10.0,
+        last_status_time=9.95,
+        last_position_time=9.99,
+        last_land_time=9.1,
+        vehicle_status_timeout_sec=0.75,
+        position_timeout_sec=0.5,
+        land_detected_timeout_sec=2.0,
+    )
+
+
+def test_connection_rejects_stale_land_detection():
+    assert not telemetry_connected(
+        now=10.0,
+        last_status_time=9.95,
+        last_position_time=9.99,
+        last_land_time=7.9,
+        vehicle_status_timeout_sec=0.75,
+        position_timeout_sec=0.5,
+        land_detected_timeout_sec=2.0,
+    )
+
+
+def test_connection_allows_observed_vehicle_status_interval():
+    assert telemetry_connected(
+        now=10.0,
+        last_status_time=9.496,
+        last_position_time=9.99,
+        last_land_time=9.1,
+        vehicle_status_timeout_sec=0.75,
+        position_timeout_sec=0.5,
+        land_detected_timeout_sec=2.0,
+    )
 
 
 def test_fresh_setpoint_streams():

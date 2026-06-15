@@ -17,6 +17,18 @@ PX4 through `px4_msgs`.
 These names are bridge parameters, allowing multi-vehicle topic remapping
 without changing mission or support nodes.
 
+PX4 publishes `VehicleStatus` at about 2.4 Hz in the current SITL build, with
+observed gaps slightly above 500 ms. The bridge therefore uses a 750 ms status
+timeout while retaining a 500 ms timeout for high-rate local position and a
+two-second timeout for one-Hz land detection.
+
+## Headless SITL
+
+The simulation compose startup sets `NAV_DLL_ACT=0` and `COM_ARM_SDCARD=0`.
+This prevents absent QGroundControl and simulated FMU storage from blocking
+arming. These overrides apply only to the SITL container; real-vehicle PX4
+failsafe and storage checks are unchanged.
+
 ## Normalized Boundary
 
 The bridge publishes `autonomy_interfaces/msg/VehicleState` and exposes typed
