@@ -5,7 +5,7 @@ PROJECT_DEV := uav_dev
 PROJECT_STACK := uav_stack
 BASE_IMAGE := uav-base
 
-.PHONY: base_image base_rebuild sim_up sim_down sim_reboot dev_up dev_down dev_reboot dev_logs stack_up stack_down stack_reboot
+.PHONY: base_image base_rebuild sim_up sim_down sim_reboot dev_up dev_down dev_reboot dev_logs stack_up stack_down stack_reboot test_week3
 
 base_image:
 	docker image inspect $(BASE_IMAGE):latest >/dev/null 2>&1 || docker build -t $(BASE_IMAGE):latest -f docker/Dockerfile.base .
@@ -39,3 +39,16 @@ stack_down:
 	docker compose -p $(PROJECT_STACK) -f $(COMPOSE_SIM) -f $(COMPOSE_DEV) down
 
 stack_reboot: stack_down stack_up
+
+test_week3: base_image
+	docker compose -p $(PROJECT_DEV) -f $(COMPOSE_DEV) build
+	docker run --rm \
+		-e ROS_DOMAIN_ID=72 \
+		-e RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+		uav-dev:latest bash -lc \
+		"source /opt/ros/humble/setup.bash && \
+		 source /opt/uav_ws/install/setup.bash && \
+		 cd /opt/uav_ws && \
+		 colcon test --event-handlers console_direct+ && \
+		 colcon test-result --verbose"
+	python3 scripts/run_week3_sitl_tests.py

@@ -7,16 +7,24 @@ from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description():
     namespace = LaunchConfiguration("namespace")
-    system_config = PathJoinSubstitution(
+    default_system_config = PathJoinSubstitution(
         [FindPackageShare("autonomy_support"), "config", "system.yaml"]
     )
-    mission_config = PathJoinSubstitution(
+    default_mission_config = PathJoinSubstitution(
         [FindPackageShare("mission_manager"), "configs", "mission.yaml"]
     )
+    system_config = LaunchConfiguration("system_config")
+    mission_config = LaunchConfiguration("mission_config")
 
     return LaunchDescription(
         [
             DeclareLaunchArgument("namespace", default_value=""),
+            DeclareLaunchArgument(
+                "system_config", default_value=default_system_config
+            ),
+            DeclareLaunchArgument(
+                "mission_config", default_value=default_mission_config
+            ),
             PushRosNamespace(namespace),
             Node(
                 package="flight_controller_bridge",

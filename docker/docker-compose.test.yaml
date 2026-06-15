@@ -1,0 +1,44 @@
+services:
+  px4_sitl:
+    image: uav-base:latest
+    network_mode: host
+    ipc: host
+    environment:
+      HEADLESS: "1"
+      PX4_GZ_HEADLESS: "1"
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-73}"
+      RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+    command: >-
+      bash -lc '
+        cd /opt/PX4-Autopilot;
+        HEADLESS=1 make px4_sitl gz_x500 &
+        until build/px4_sitl_default/bin/px4-param show NAV_DLL_ACT
+          >/dev/null 2>&1; do sleep 1; done;
+        sleep 3;
+        build/px4_sitl_default/bin/px4-param set NAV_DLL_ACT 0;
+        build/px4_sitl_default/bin/px4-param set COM_ARM_SDCARD 0;
+        wait
+      '
+
+  microdds_agent:
+    image: uav-base:latest
+    network_mode: host
+    environment:
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-73}"
+      RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+    command: bash -lc "MicroXRCEAgent udp4 -p 8888"
+    depends_on:
+      - px4_sitl
+
+  autonomy_stack:
+    image: uav-dev:latest
+    network_mode: host
+    environment:
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-73}"
+      RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+    command: >-
+      bash -lc "source /opt/ros/humble/setup.bash &&
+      source /opt/uav_ws/install/setup.bash &&
+      ros2 launch autonomy_support autonomy_system.launch.py"
+    depends_on:
+      - microdds_agent

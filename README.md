@@ -38,6 +38,12 @@ Start the full simulation and mission-manager stack:
 make stack_up
 ```
 
+Run the complete automated unit, ROS integration, and headless SITL suite:
+
+```bash
+make test_week3
+```
+
 For detailed operating steps, including telemetry checks and mission service
 calls, see [Running Simulation](docs/04-running-simulation.md).
 

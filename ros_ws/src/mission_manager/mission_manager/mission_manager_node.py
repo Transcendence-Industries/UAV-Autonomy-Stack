@@ -143,11 +143,11 @@ class MissionManager(Node):
             MissionCommand, "mission/abort", self._handle_abort
         )
         self.create_timer(0.1, self._control_loop)
+        self.create_timer(0.5, self._publish_status)
         self.get_logger().info("Mission manager initialized")
 
     def _control_loop(self):
         now = time.monotonic()
-        self._publish_status()
 
         if self.state == MissionState.IDLE:
             self._transition(MissionState.WAITING_FOR_VEHICLE, "startup")

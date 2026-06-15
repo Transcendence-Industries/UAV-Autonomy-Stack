@@ -1,0 +1,28 @@
+flight_controller_bridge:
+  ros__parameters:
+    vehicle_state_timeout_sec: 0.5
+    vehicle_status_timeout_sec: 0.75
+    land_detected_timeout_sec: 2.0
+    setpoint_timeout_sec: 0.5
+    stale_setpoint_hold_sec: 2.0
+    setpoint_rate_hz: 10.0
+    vehicle_command_topic: /fmu/in/vehicle_command
+    offboard_control_mode_topic: /fmu/in/offboard_control_mode
+    trajectory_setpoint_topic: /fmu/in/trajectory_setpoint
+    vehicle_status_topic: /fmu/out/vehicle_status_v1
+    vehicle_local_position_topic: /fmu/out/vehicle_local_position_v1
+    vehicle_land_detected_topic: /fmu/out/vehicle_land_detected
+
+mission_manager:
+  ros__parameters:
+    vehicle_state_timeout_sec: 0.5
+    safety_status_timeout_sec: 1.0
+    safety_startup_grace_sec: 0.5
+
+safety_manager:
+  ros__parameters:
+    vehicle_state_timeout_sec: 0.5
+
+visualization_node:
+  ros__parameters:
+    display_frame: map
