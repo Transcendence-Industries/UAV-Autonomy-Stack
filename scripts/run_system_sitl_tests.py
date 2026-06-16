@@ -8,10 +8,10 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "docker" / "docker-compose.test.yaml"
-PROJECT = "uav_week3_test"
+PROJECT = "uav_system_test"
 ENV = {
     **os.environ,
-    "ROS_DOMAIN_ID": os.environ.get("WEEK3_TEST_ROS_DOMAIN_ID", "73"),
+    "ROS_DOMAIN_ID": os.environ.get("SYSTEM_TEST_ROS_DOMAIN_ID", "73"),
 }
 
 
@@ -68,12 +68,13 @@ def assert_px4_landed(timeout=45):
             "px4_sitl",
             "bash",
             "-lc",
+            "cd /opt/PX4-Autopilot && "
             "build/px4_sitl_default/bin/px4-listener "
             "vehicle_land_detected -n 1",
             check=False,
             capture=True,
         )
-        output = result.stdout.lower()
+        output = (result.stdout + result.stderr).lower()
         if "landed: true" in output or "landed: 1" in output:
             return
         time.sleep(2)
@@ -96,7 +97,7 @@ def collect_logs():
     log_dir = ROOT / "test-results"
     log_dir.mkdir(exist_ok=True)
     result = compose("logs", "--no-color", check=False, capture=True)
-    (log_dir / "week3-sitl.log").write_text(
+    (log_dir / "system-sitl.log").write_text(
         result.stdout + result.stderr, encoding="utf-8"
     )
 
@@ -135,7 +136,7 @@ def main():
         assert_px4_landed()
     except Exception as exc:
         failed = True
-        print(f"Week 3 SITL test failure: {exc}", file=sys.stderr)
+        print(f"System SITL test failure: {exc}", file=sys.stderr)
     finally:
         collect_logs()
         compose("down", "--remove-orphans", check=False)

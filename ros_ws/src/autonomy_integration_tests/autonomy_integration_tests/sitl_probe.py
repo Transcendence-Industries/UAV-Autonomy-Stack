@@ -44,7 +44,7 @@ PX4_QOS = QoSProfile(
 
 class SitlProbe(Node):
     def __init__(self):
-        super().__init__("week3_sitl_probe")
+        super().__init__("system_sitl_probe")
         self.mission = None
         self.vehicle = None
         self.safety = None
