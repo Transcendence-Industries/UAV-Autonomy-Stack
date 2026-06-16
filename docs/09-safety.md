@@ -3,7 +3,7 @@
 The current safety design is for simulation and is not validated for real
 flight.
 
-## Week 3 Safeguards
+## Current Safeguards
 
 - Start requires fresh nominal vehicle and safety state.
 - Before flight, connection, PX4 failsafe, position, or freshness faults block

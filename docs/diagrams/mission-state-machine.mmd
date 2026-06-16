@@ -1,7 +1,7 @@
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> WAITING_FOR_PX4
-    WAITING_FOR_PX4 --> READY: telemetry ready
+    IDLE --> WAITING_FOR_VEHICLE
+    WAITING_FOR_VEHICLE --> READY: vehicle and safety ready
     READY --> ARMING: start
     ARMING --> TAKEOFF: armed
     TAKEOFF --> WAYPOINT_MISSION: altitude reached

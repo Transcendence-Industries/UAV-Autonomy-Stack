@@ -14,15 +14,14 @@ Manual build:
 
 ```bash
 cd ros_ws
-colcon build --packages-select px4_msgs
-colcon build --packages-select mission_manager
+colcon build
 source install/setup.bash
 ```
 
 Manual launch:
 
 ```bash
-ros2 launch mission_manager mission_manager.launch.py
+ros2 launch autonomy_support autonomy_system.launch.py
 ```
 
 ## Docker Development Image
@@ -48,10 +47,10 @@ make dev_logs
 
 ## Automated Tests
 
-Run the complete Week 3 verification gate with:
+Run the complete system verification gate with:
 
 ```bash
-make test_week3
+make test_system
 ```
 
 The command builds `uav-dev:latest`, runs unit and ROS launch tests through
@@ -60,21 +59,23 @@ failure scenarios. It verifies the mission workflow, pause/resume, abort,
 stale-setpoint landing, node termination, Micro XRCE-DDS loss, direct safety
 landing, QoS, and publication rates.
 
-The SITL runner uses Compose project `uav_week3_test` and ROS domain 73 by
+The SITL runner uses Compose project `uav_system_test` and ROS domain 73 by
 default. Override the domain when necessary:
 
 ```bash
-WEEK3_TEST_ROS_DOMAIN_ID=74 make test_week3
+SYSTEM_TEST_ROS_DOMAIN_ID=74 make test_system
 ```
 
-Failure logs are written to `test-results/week3-sitl.log`. The test runner
+Failure logs are written to `test-results/system-sitl.log`. The test runner
 always tears down its Compose stack.
 
 ## Adding ROS2 Nodes
 
 Prefer adding new nodes as separate packages or clearly separated modules when
-they own different responsibilities. Expected future packages include safety,
-telemetry, visualization, mapping, planning, and exploration.
+they own different responsibilities. Runtime packages should communicate
+through `autonomy_interfaces` unless they intentionally wrap an external
+interface. Only `flight_controller_bridge` should import `px4_msgs` or depend
+on `/fmu/...` topic details.
 
 ROS integration test utilities belong in `autonomy_integration_tests`, not in
 runtime packages. Use fake PX4 tests for deterministic ROS contracts and the

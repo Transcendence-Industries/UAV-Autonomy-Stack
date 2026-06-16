@@ -13,7 +13,7 @@ scripts/start_qgc.sh
 
 ## Start The Full Stack
 
-Start PX4 SITL, Micro XRCE-DDS Agent, and the ROS2 mission manager:
+Start PX4 SITL, Micro XRCE-DDS Agent, and the ROS2 autonomy stack:
 
 ```bash
 make stack_up
@@ -40,7 +40,7 @@ make sim_up
 make sim_down
 ```
 
-Mission manager development stack only:
+Autonomy development stack only:
 
 ```bash
 make dev_up
@@ -50,12 +50,12 @@ make dev_logs
 
 ## Mission Control Services
 
-The mission manager starts as a long-running ROS2 node and waits for an explicit
-start command. After starting the simulation and development stacks, open a
-shell in the running mission manager container:
+The autonomy system starts as long-running ROS2 nodes and waits for an explicit
+mission start command. After starting the simulation and development stacks,
+open a shell in the running autonomy container:
 
 ```bash
-docker exec -it uav_mission_manager bash
+docker exec -it uav_autonomy_stack bash
 ```
 
 Source the ROS environment inside the container:
@@ -65,25 +65,44 @@ source /opt/ros/humble/setup.bash
 source /opt/uav_ws/install/setup.bash
 ```
 
-Inspect telemetry and wait until `mission_state` is `READY`:
+Inspect the ROS graph:
 
 ```bash
-ros2 topic echo /mission_manager/telemetry
+ros2 node list
+ros2 topic list
+ros2 service list
+```
+
+Wait until the mission is ready and safety is nominal:
+
+```bash
+ros2 topic echo /mission/status
+ros2 topic echo /safety/status
 ```
 
 Call the mission services:
 
 ```bash
-ros2 service call /mission_manager/start std_srvs/srv/Trigger "{}"
-ros2 service call /mission_manager/pause std_srvs/srv/Trigger "{}"
-ros2 service call /mission_manager/resume std_srvs/srv/Trigger "{}"
-ros2 service call /mission_manager/abort std_srvs/srv/Trigger "{}"
+ros2 service call /mission/start autonomy_interfaces/srv/MissionCommand "{reason: operator_start}"
+ros2 service call /mission/pause autonomy_interfaces/srv/MissionCommand "{reason: operator_pause}"
+ros2 service call /mission/resume autonomy_interfaces/srv/MissionCommand "{reason: operator_resume}"
+ros2 service call /mission/abort autonomy_interfaces/srv/MissionCommand "{reason: operator_abort}"
 ```
+
+To run under a vehicle namespace, start the launch file with
+`namespace:=uav1`. Project-owned names move under that namespace, for example
+`/uav1/mission/status` and `/uav1/vehicle/state`.
 
 ## Expected Behavior
 
-After `/mission_manager/start`, the vehicle should arm, climb to the configured
+After `mission/start`, the vehicle should arm, climb to the configured
 takeoff altitude, fly the configured local NED waypoints, land, and disarm.
+
+The bridge publishes `vehicle/state`, the mission manager publishes
+`mission/status` and `mission/events`, the safety manager publishes
+`safety/status` and `safety/directive`, telemetry publishes
+`telemetry/diagnostics`, and visualization publishes `visualization/path` and
+`visualization/markers`.
 
 ## Documentation TODO
 

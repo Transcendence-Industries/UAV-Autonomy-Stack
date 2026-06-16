@@ -1,34 +1,55 @@
 # mission_manager
 
-ROS2 package responsible for the current autonomous waypoint mission behavior.
+ROS2 package responsible for autonomous waypoint mission behavior and mission
+lifecycle state.
 
 The package contains:
 
-- `mission_manager_node.py`: mission state machine, ROS services, telemetry
-- `px4_interface.py`: PX4 topic interface and offboard-control helpers
+- `mission_manager_node.py`: mission state machine, typed ROS services,
+  mission status, mission events, and setpoint publication
+- `mission_policy.py`: pure mission transition and waypoint policy helpers
 - `configs/mission.yaml`: default waypoint mission configuration
-- `launch/mission_manager.launch.py`: launch entry point
 
 ## Run
 
 From a sourced ROS2 workspace:
 
 ```bash
-ros2 launch mission_manager mission_manager.launch.py
+ros2 launch autonomy_support autonomy_system.launch.py
 ```
+
+The package can still be launched by its package-local launch file for focused
+development, but normal operation starts the full autonomy graph through
+`autonomy_support`.
 
 ## Interfaces
 
 Services:
 
-- `/mission_manager/start`
-- `/mission_manager/pause`
-- `/mission_manager/resume`
-- `/mission_manager/abort`
+- `mission/start`
+- `mission/pause`
+- `mission/resume`
+- `mission/abort`
 
-Telemetry:
+Publications:
 
-- `/mission_manager/telemetry`
+- `mission/status`
+- `mission/events`
+- `vehicle/position_setpoint`
+
+Subscriptions and clients:
+
+- `vehicle/state`
+- `safety/status`
+- `safety/directive`
+- `vehicle/arm`
+- `vehicle/disarm`
+- `vehicle/land`
+- `vehicle/set_control_mode`
+
+All mission services use `autonomy_interfaces/srv/MissionCommand`.
+All project-owned names are relative so launch files can apply a vehicle
+namespace.
 
 Full package behavior is documented in
 [../../../docs/05-mission-manager.md](../../../docs/05-mission-manager.md).

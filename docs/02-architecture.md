@@ -1,6 +1,6 @@
 # Architecture
 
-The Week 3 architecture separates mission policy, PX4 integration, safety,
+The mission architecture separates mission policy, PX4 integration, safety,
 telemetry, and visualization behind project-owned ROS interfaces.
 
 ## Runtime Components
@@ -11,13 +11,18 @@ flowchart LR
     PX4 <-- uXRCE-DDS --> Agent[Micro XRCE-DDS Agent]
     Agent <-- px4_msgs --> Bridge[flight_controller_bridge]
     Bridge <-- autonomy_interfaces --> Mission[mission_manager]
-    Bridge --> Safety[safety_manager]
-    Mission --> Safety
-    Bridge --> Telemetry[telemetry_node]
-    Mission --> Telemetry
-    Safety --> Telemetry
-    Bridge --> Visualization[visualization_node]
-    Mission --> Visualization
+    Bridge -- vehicle/state --> Safety[safety_manager]
+    Mission -- mission/status --> Safety
+    Safety -- safety/status/directive --> Mission
+    Safety -- safety/directive --> Bridge
+    Bridge -- vehicle/state --> Telemetry[telemetry_node]
+    Mission -- mission/status/events --> Telemetry
+    Safety -- safety/status/directive --> Telemetry
+    Telemetry -- telemetry/diagnostics --> Ops[Operator tools]
+    Bridge -- vehicle/state --> Visualization[visualization_node]
+    Mission -- setpoint/status --> Visualization
+    Safety -- safety/status --> Visualization
+    Visualization -- path/markers --> Ops
     PX4 --> Gazebo[Gazebo Simulation]
 ```
 
@@ -43,8 +48,11 @@ a launch namespace.
 | `vehicle/position_setpoint` | Mission | Bridge, visualization |
 | `mission/status` | Mission | Safety, telemetry |
 | `mission/events` | Mission | Operator and logging tools |
-| `safety/status` | Safety | Mission, telemetry |
-| `safety/directive` | Safety | Bridge |
+| `safety/status` | Safety | Mission, telemetry, visualization |
+| `safety/directive` | Safety | Mission, bridge, telemetry |
+| `telemetry/diagnostics` | Telemetry | Operator and dashboard tools |
+| `visualization/path` | Visualization | RViz/Foxglove |
+| `visualization/markers` | Visualization | RViz/Foxglove |
 | `vehicle/{arm,disarm,land}` | Bridge | Mission |
 | `vehicle/set_control_mode` | Bridge | Mission |
 | `mission/{start,pause,resume,abort}` | Mission | Operator or API |

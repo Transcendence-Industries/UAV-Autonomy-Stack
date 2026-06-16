@@ -12,18 +12,27 @@ dynamics, while ROS2 nodes provide mission-level behavior.
 
 - `px4_sitl`: PX4 SITL with the Gazebo X500 model
 - `microdds_agent`: Micro XRCE-DDS Agent for PX4-to-ROS2 communication
-- `mission_manager`: ROS2 node that commands offboard position setpoints
+- `flight_controller_bridge`: ROS2 boundary for PX4 topics, commands, and
+  normalized vehicle state
+- `mission_manager`: ROS2 node that owns mission lifecycle and waypoint
+  progression through project-owned interfaces
+- `safety_manager`: ROS2 node that evaluates current vehicle and mission
+  safety state
+- `telemetry_node`: ROS2 diagnostics publisher for operator and dashboard
+  tooling
+- `visualization_node`: ROS2 path and marker publisher for RViz/Foxglove
 - `QGroundControl`: ground control UI for vehicle monitoring and manual checks
 
 ## Current Mission Flow
 
 1. Start PX4 SITL and Gazebo.
 2. Start Micro XRCE-DDS Agent.
-3. Start the ROS2 mission manager.
-4. Wait for PX4 telemetry and local position validity.
-5. Call `/mission_manager/start`.
-6. Mission manager arms, takes off, flies configured waypoints, lands, and
-   disarms.
+3. Start the ROS2 autonomy system launch file.
+4. Wait for fresh `vehicle/state`, nominal `safety/status`, and `READY`
+   `mission/status`.
+5. Call `mission/start`.
+6. Mission manager requests offboard mode and arm through the bridge, then
+   publishes setpoints for takeoff, waypoint flight, landing, and disarm.
 
 ## Project Direction
 

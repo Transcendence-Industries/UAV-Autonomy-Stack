@@ -41,7 +41,7 @@ make stack_up
 Run the complete automated unit, ROS integration, and headless SITL suite:
 
 ```bash
-make test_week3
+make test_system
 ```
 
 For detailed operating steps, including telemetry checks and mission service
