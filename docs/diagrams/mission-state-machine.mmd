@@ -6,11 +6,15 @@ stateDiagram-v2
     ARMING --> TAKEOFF: armed
     TAKEOFF --> WAYPOINT_MISSION: altitude reached
     WAYPOINT_MISSION --> LANDING: waypoints complete
+    WAYPOINT_MISSION --> RETURN_HOME: safety RTH/abort RTH
     WAYPOINT_MISSION --> PAUSED: pause
     PAUSED --> WAYPOINT_MISSION: resume
+    PAUSED --> RETURN_HOME: safety RTH/abort RTH
+    RETURN_HOME --> LANDING: home reached
+    RETURN_HOME --> FAILSAFE: unavailable/timeout/failsafe
     LANDING --> DISARMING: landed
     DISARMING --> COMPLETE: disarmed
     ARMING --> FAILSAFE: timeout/failsafe
     TAKEOFF --> FAILSAFE: timeout/failsafe
-    WAYPOINT_MISSION --> FAILSAFE: abort/timeout/failsafe
+    WAYPOINT_MISSION --> FAILSAFE: abort land/timeout/failsafe
     LANDING --> FAILSAFE: timeout/failsafe

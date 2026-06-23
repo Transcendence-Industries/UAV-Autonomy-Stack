@@ -56,8 +56,9 @@ make test_system
 The command builds `uav-dev:latest`, runs unit and ROS launch tests through
 `colcon test`, then starts an isolated headless PX4 SITL stack for destructive
 failure scenarios. It verifies the mission workflow, pause/resume, abort,
-stale-setpoint landing, node termination, Micro XRCE-DDS loss, direct safety
-landing, QoS, and publication rates.
+geofence return-home, low and critical battery recovery, stale-setpoint
+landing, node termination, Micro XRCE-DDS loss, direct safety landing, QoS,
+and publication rates.
 
 The SITL runner uses Compose project `uav_system_test` and ROS domain 73 by
 default. Override the domain when necessary:

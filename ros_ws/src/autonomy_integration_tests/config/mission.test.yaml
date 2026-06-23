@@ -2,6 +2,7 @@ mission:
   takeoff_altitude: 1.0
   waypoint_acceptance_radius: 0.15
   state_timeout_sec: 15.0
+  abort_action: land
   waypoints:
     - [0.0, 0.0, -1.0]
     - [1.0, 0.0, -1.0]

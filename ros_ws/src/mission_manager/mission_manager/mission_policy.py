@@ -29,3 +29,11 @@ def takeoff_target(vehicle, takeoff_altitude):
         float(vehicle.position.y),
         -abs(float(takeoff_altitude)),
     )
+
+
+def abort_target(abort_action, return_home_available):
+    if abort_action == "return_home" and return_home_available:
+        return "return_home"
+    if abort_action == "return_home":
+        return "unavailable"
+    return "land"

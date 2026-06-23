@@ -24,6 +24,7 @@ from rclpy.qos import (
     QoSProfile,
     ReliabilityPolicy,
 )
+from std_msgs.msg import Bool, Float32
 
 from flight_controller_bridge.bridge_policy import (
     StaleSetpointAction,
@@ -98,6 +99,9 @@ class FlightControllerBridge(Node):
         self.offboard_requested = False
         self.landing_latched = False
         self.last_command_times = {}
+        self.battery_connected = True
+        self.battery_percentage = 1.0
+        self.battery_warning = 0
 
         px4_qos = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
@@ -160,6 +164,18 @@ class FlightControllerBridge(Node):
             "safety/directive",
             self._safety_directive_cb,
             state_qos,
+        )
+        self.create_subscription(
+            Float32,
+            "simulation/battery_percentage",
+            self._battery_percentage_cb,
+            1,
+        )
+        self.create_subscription(
+            Bool,
+            "simulation/battery_connected",
+            self._battery_connected_cb,
+            1,
         )
 
         self.create_service(
@@ -391,6 +407,9 @@ class FlightControllerBridge(Node):
             msg.velocity.y = float(self.local_position.vy)
             msg.velocity.z = float(self.local_position.vz)
 
+        msg.battery_connected = self.battery_connected
+        msg.battery_percentage = float(self.battery_percentage)
+        msg.battery_warning = int(self.battery_warning)
         msg.status_age_sec = self._age(now, self.last_status_time)
         msg.position_age_sec = self._age(now, self.last_position_time)
         msg.land_detected_age_sec = self._age(now, self.last_land_time)
@@ -420,6 +439,18 @@ class FlightControllerBridge(Node):
     def _land_detected_cb(self, msg):
         self.land_detected = msg
         self.last_land_time = time.monotonic()
+
+    def _battery_percentage_cb(self, msg):
+        self.battery_percentage = max(0.0, min(1.0, float(msg.data)))
+        if self.battery_percentage <= 0.15:
+            self.battery_warning = 2
+        elif self.battery_percentage <= 0.30:
+            self.battery_warning = 1
+        else:
+            self.battery_warning = 0
+
+    def _battery_connected_cb(self, msg):
+        self.battery_connected = bool(msg.data)
 
     def _connected(self, now=None):
         now = time.monotonic() if now is None else now

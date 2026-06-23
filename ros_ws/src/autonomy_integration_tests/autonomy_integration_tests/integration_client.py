@@ -11,6 +11,7 @@ from autonomy_interfaces.msg import (
 )
 from autonomy_interfaces.srv import MissionCommand
 from diagnostic_msgs.msg import DiagnosticArray
+from geometry_msgs.msg import Point
 from nav_msgs.msg import Path
 from px4_msgs.msg import VehicleCommand
 from rclpy.node import Node
@@ -20,7 +21,7 @@ from rclpy.qos import (
     QoSProfile,
     ReliabilityPolicy,
 )
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, Float32
 from visualization_msgs.msg import MarkerArray
 
 
@@ -98,6 +99,15 @@ class IntegrationClient(Node):
         self.telemetry_pub = self.create_publisher(
             Bool, "test/fake_px4/telemetry", 1
         )
+        self.fake_position_pub = self.create_publisher(
+            Point, "test/fake_px4/position", 1
+        )
+        self.battery_percentage_pub = self.create_publisher(
+            Float32, "simulation/battery_percentage", 1
+        )
+        self.battery_connected_pub = self.create_publisher(
+            Bool, "simulation/battery_connected", 1
+        )
         self.directive_pub = self.create_publisher(
             SafetyDirective, "safety/directive", STATE_QOS
         )
@@ -134,6 +144,20 @@ class IntegrationClient(Node):
         msg = Bool()
         msg.data = value
         publisher.publish(msg)
+        rclpy.spin_once(self, timeout_sec=0.1)
+
+    def publish_battery_percentage(self, value):
+        msg = Float32()
+        msg.data = float(value)
+        self.battery_percentage_pub.publish(msg)
+        rclpy.spin_once(self, timeout_sec=0.1)
+
+    def publish_fake_position(self, x, y, z):
+        msg = Point()
+        msg.x = float(x)
+        msg.y = float(y)
+        msg.z = float(z)
+        self.fake_position_pub.publish(msg)
         rclpy.spin_once(self, timeout_sec=0.1)
 
     def publish_critical_land(self, reason):

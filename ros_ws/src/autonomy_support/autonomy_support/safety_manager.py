@@ -27,13 +27,43 @@ class SafetyManager(Node):
         MissionStatus.LANDING,
         MissionStatus.DISARMING,
         MissionStatus.FAILSAFE,
+        MissionStatus.RETURN_HOME,
+    }
+    GEOFENCE_STATES = {
+        MissionStatus.WAYPOINT_MISSION,
+        MissionStatus.PAUSED,
+        MissionStatus.RETURN_HOME,
     }
 
     def __init__(self):
         super().__init__("safety_manager")
         self.declare_parameter("vehicle_state_timeout_sec", 0.5)
+        self.declare_parameter("geofence_enabled", False)
+        self.declare_parameter("geofence_max_radius_m", 0.0)
+        self.declare_parameter("geofence_min_altitude_m", 0.0)
+        self.declare_parameter("geofence_max_altitude_m", 0.0)
+        self.declare_parameter("battery_low_threshold", 0.0)
+        self.declare_parameter("battery_critical_threshold", 0.0)
         self.vehicle_state_timeout_sec = float(
             self.get_parameter("vehicle_state_timeout_sec").value
+        )
+        self.geofence_enabled = bool(
+            self.get_parameter("geofence_enabled").value
+        )
+        self.geofence_max_radius_m = float(
+            self.get_parameter("geofence_max_radius_m").value
+        )
+        self.geofence_min_altitude_m = float(
+            self.get_parameter("geofence_min_altitude_m").value
+        )
+        self.geofence_max_altitude_m = float(
+            self.get_parameter("geofence_max_altitude_m").value
+        )
+        self.battery_low_threshold = float(
+            self.get_parameter("battery_low_threshold").value
+        )
+        self.battery_critical_threshold = float(
+            self.get_parameter("battery_critical_threshold").value
         )
         self.vehicle_state = None
         self.mission_status = None
@@ -80,11 +110,12 @@ class SafetyManager(Node):
 
         directive = SafetyDirective()
         directive.header.stamp = status.header.stamp
-        directive.action = (
-            SafetyDirective.LAND
-            if action == "land"
-            else SafetyDirective.NONE
-        )
+        if action == "land":
+            directive.action = SafetyDirective.LAND
+        elif action == "return_home":
+            directive.action = SafetyDirective.RETURN_HOME
+        else:
+            directive.action = SafetyDirective.NONE
         directive.severity = (
             SafetyDirective.CRITICAL if severity == "critical"
             else SafetyDirective.WARNING if severity == "warning"
@@ -100,7 +131,28 @@ class SafetyManager(Node):
             and now - self.last_vehicle_state_time
             <= self.vehicle_state_timeout_sec
         )
-        return safety_reasons(self.vehicle_state, fresh)
+        home_position = (
+            self.mission_status.home_position
+            if self.mission_status
+            and self.mission_status.home_position_valid
+            else None
+        )
+        geofence_enabled = bool(
+            self.geofence_enabled
+            and self.mission_status
+            and self.mission_status.state in self.GEOFENCE_STATES
+        )
+        return safety_reasons(
+            self.vehicle_state,
+            fresh,
+            home_position=home_position,
+            geofence_enabled=geofence_enabled,
+            geofence_max_radius_m=self.geofence_max_radius_m,
+            geofence_min_altitude_m=self.geofence_min_altitude_m,
+            geofence_max_altitude_m=self.geofence_max_altitude_m,
+            battery_low_threshold=self.battery_low_threshold,
+            battery_critical_threshold=self.battery_critical_threshold,
+        )
 
     def _vehicle_state_cb(self, msg):
         self.vehicle_state = msg

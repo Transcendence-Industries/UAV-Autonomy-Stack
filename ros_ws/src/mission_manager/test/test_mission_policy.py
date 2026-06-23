@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from mission_manager.mission_policy import (
+    abort_target,
     ready_to_start,
     takeoff_target,
 )
@@ -50,3 +51,13 @@ def test_takeoff_target_requires_valid_position():
     assert takeoff_target(
         vehicle(local_position_valid=False), 5.0
     ) is None
+
+
+def test_abort_policy_maps_land_and_return_home():
+    assert abort_target("land", return_home_available=True) == "land"
+    assert abort_target("return_home", return_home_available=True) == (
+        "return_home"
+    )
+    assert abort_target("return_home", return_home_available=False) == (
+        "unavailable"
+    )

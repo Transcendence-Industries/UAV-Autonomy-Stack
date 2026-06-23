@@ -104,7 +104,25 @@ The bridge publishes `vehicle/state`, the mission manager publishes
 `telemetry/diagnostics`, and visualization publishes `visualization/path` and
 `visualization/markers`.
 
-## Documentation TODO
+## Failure Demonstrations
 
-Add screenshots or terminal examples for a known-good run after the workflow is
-stable enough to use as a regression reference.
+Run the full automated failure demonstration suite:
+
+```bash
+make test_system
+```
+
+For deterministic local launch demonstrations without full PX4 SITL, use the
+integration launch tests in the development container. They cover operator
+abort, geofence return-home, low-battery return-home, critical-battery land,
+and direct safety land.
+
+Manual battery injection is available in a running stack:
+
+```bash
+ros2 topic pub --once /simulation/battery_percentage std_msgs/msg/Float32 "{data: 0.25}"
+ros2 topic pub --once /simulation/battery_percentage std_msgs/msg/Float32 "{data: 0.10}"
+```
+
+The first command should trigger return-home during an active waypoint mission.
+The second should trigger failsafe land.

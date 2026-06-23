@@ -22,6 +22,12 @@ mission_manager:
 safety_manager:
   ros__parameters:
     vehicle_state_timeout_sec: 0.5
+    geofence_enabled: true
+    geofence_max_radius_m: 2.0
+    geofence_min_altitude_m: 0.5
+    geofence_max_altitude_m: 20.0
+    battery_low_threshold: 0.30
+    battery_critical_threshold: 0.15
 
 visualization_node:
   ros__parameters:

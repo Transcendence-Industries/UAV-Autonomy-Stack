@@ -9,6 +9,7 @@ uint8 LANDING=7
 uint8 DISARMING=8
 uint8 COMPLETE=9
 uint8 FAILSAFE=10
+uint8 RETURN_HOME=11
 
 std_msgs/Header header
 uint8 state
@@ -16,6 +17,8 @@ string state_name
 string state_reason
 uint32 current_waypoint_index
 uint32 waypoint_count
+bool home_position_valid
+geometry_msgs/Point home_position
 bool startable
 bool pausable
 bool resumable

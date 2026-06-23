@@ -1,6 +1,7 @@
 import math
 
 import rclpy
+from geometry_msgs.msg import Point
 from px4_msgs.msg import (
     TrajectorySetpoint,
     VehicleCommand,
@@ -59,6 +60,9 @@ class FakePx4(Node):
         self.create_subscription(
             Bool, "test/fake_px4/telemetry", self._telemetry_cb, 1
         )
+        self.create_subscription(
+            Point, "test/fake_px4/position", self._position_cb, 1
+        )
 
         self.armed = False
         self.offboard = False
@@ -95,6 +99,10 @@ class FakePx4(Node):
 
     def _telemetry_cb(self, msg):
         self.telemetry_enabled = bool(msg.data)
+
+    def _position_cb(self, msg):
+        self.position = [float(msg.x), float(msg.y), float(msg.z)]
+        self.target = list(self.position)
 
     def _tick(self):
         self._move_toward_target(0.08)

@@ -7,14 +7,14 @@ import launch_testing.actions
 import os
 
 
-def system_test_description(namespace=""):
+def system_test_description(namespace="", mission_config_filename="mission.test.yaml"):
     test_share = get_package_share_directory("autonomy_integration_tests")
     support_share = get_package_share_directory("autonomy_support")
     system_launch = os.path.join(
         support_share, "launch", "autonomy_system.launch.py"
     )
     system_config = os.path.join(test_share, "config", "system.test.yaml")
-    mission_config = os.path.join(test_share, "config", "mission.test.yaml")
+    mission_config = os.path.join(test_share, "config", mission_config_filename)
 
     fake_px4 = Node(
         package="autonomy_integration_tests",
