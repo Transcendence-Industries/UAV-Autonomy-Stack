@@ -100,42 +100,31 @@ uav_autonomy_stack/
 | PX4-ROS bridge      | uXRCE-DDS / Micro XRCE-DDS Agent |
 | Ground Control      | QGroundControl                   |
 
-**Dockerized Dev Setup**
-- [Ubuntu Development Environment](https://docs.px4.io/main/en/dev_setup/dev_env_linux_ubuntu)
-
-**Flight Model**
-- Start with a generic PX4 quadrotor
-- Later switch to a Holybro S500 / X500
+- **Dockerized Dev Setup**
+- **Flight Model**
+  - Start with a generic PX4 quadrotor
+  - Later switch to a Holybro S500 / X500
 
 ---
 
 ## Hardware
-**Holybro S500 / X500 Dev Kit**
-- Frame
-- Motors
-- ESCs (Electronic Speed Controllers)
-- Propellers
-- PDB (Power Distribution Board)
-- Pixhawk 6C / 6X (Flight Controller)
-- GPS module
-- Telemetry radio (433 MHz)
 
-**Accessoires**
-- Battery
-	- 4S LiPo
-	- 3000-5000 mAh
-	- >= 20C discharge
-	- XT60 connector
-- Battery charger
-	- ???
-- RC system (receiver)
-	- Radiomaster RP1
-	- Radiomaster R81
-	- Radiomaster ER4
-- Remote controller (transmitter)
-	- Radiomaster TX16S
-- Companion computer
-	- Raspberry Pi
-	- Nvidia Jetson
-- Additional sensors
-	- ...
+- Holybro S500 / X500 Dev Kit
+  - Frame
+  - Motors
+  - ESCs (Electronic Speed Controllers)
+  - Propellers
+  - PDB (Power Distribution Board)
+  - Pixhawk 6C / 6X
+  - GPS module
+  - Telemetry radio (433 MHz)
+- RC System (LBT, ELRS)
+  - Transmitter
+  - Receiver
+- Accessoires
+  - Battery (LiPo, 5000 mAh, 20C)
+  - Battery charger
+- Companion Computer
+  - Raspberry Pi / Nvidia Jetson
+- Additional Sensors
+  - ...

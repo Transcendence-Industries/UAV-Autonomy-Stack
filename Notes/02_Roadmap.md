@@ -80,23 +80,6 @@ These are extensions, not required for project success.
 | Visualization | RViz2 + Foxglove |
 | Testing | pytest + ROS2 launch tests |
 
-## Recommended Hardware Philosophy
-Do NOT optimize for expensive hardware. Your goal is:
-
-> Demonstrate autonomy engineering competence.
-
-A small eventual real-world quadcopter demo is enough.
-
-Potential future hardware:
-- Holybro X500
-- Pixhawk 6C
-- Raspberry Pi 5 / Jetson Orin Nano
-- Intel RealSense D435i
-
-But simulation-first is absolutely correct.
-
----
-
 ## Success Criteria
 By the end of 6 months, you should have:
 
