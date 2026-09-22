@@ -15,6 +15,8 @@ The build described here is the stack recorded in
 
 Use the serial numbers, labels, and manuals supplied with the actual parts whenever they
 differ from this guide. Holybro has sold several X500 v2/Pixhawk/power-module variants.
+For PX4 buzzer and ESC/motor sound diagnosis, see the
+[troubleshooting guide](08_Troubleshooting.md).
 
 ## Definition of done
 
@@ -31,7 +33,8 @@ The hardware is ready for later software integration when all of the following a
 - the Pi-to-laptop field-network path has passed SSH, transfer, load, reboot, and power-cycle
   tests, and the lawful SiK link has passed its QGroundControl test if it will be used;
 - the aircraft's mass, configuration, firmware, parameters, and test results are recorded;
-- any outdoor hover is held until the legal and radio-frequency gates below are cleared.
+- any outdoor hover is conducted in accordance with the requirements in
+  [`05_Governance.md`](05_Governance.md).
 
 ## Non-negotiable safety rules
 
@@ -53,42 +56,35 @@ also requires propellers to be removed for maintenance. PX4's
 [multicopter assembly overview](https://docs.px4.io/main/en/assembly/assembly_mc)
 recommends removing power before connecting peripherals.
 
-## Hold points that must be resolved
+## Regulatory references and configuration assumptions
 
-These are not cosmetic TODOs. Do not proceed past the affected gate by improvising.
-
-### Regulatory clearance for outdoor operation
+### Outdoor-operation records
 
 The applicable theory and project classification analysis are maintained in
-[`05_Governance.md`](05_Governance.md). The present evidence does
-not establish that this ready-to-assemble X500 kit may use Open/A3.
+[`05_Governance.md`](05_Governance.md). This setup guide assumes that the operator determines
+the applicable operating category there and records:
 
-Before outdoor operation:
+1. valid class/legacy evidence supporting Open/A3 or the applicable specific-category
+   authorisation;
+2. the operator e-ID, aircraft marking, insurance, pilot qualification, and any authorisation
+   conditions required by that route; and
+3. approval of the complete normal and contingency flight volume against the current dipul
+   map, airspace/temporary restrictions, site permissions, and the regulatory note.
 
-1. record either valid class/legacy evidence supporting Open/A3 or the applicable
-   specific-category authorisation;
-2. record the operator e-ID, aircraft marking, insurance, pilot qualification, and any
-   authorisation conditions required by that route; and
-3. approve the complete normal and contingency flight volume against the current dipul map,
-   airspace/temporary restrictions, site permissions, and the rules in the regulatory note.
+### Optional 433 MHz SiK telemetry
 
-Until all three items are evidenced, the outdoor-flight hold remains in force.
+When the SiK link is included, record its exact model, frequency range, configured
+hopping/channel behaviour, antenna gain, RF power, bandwidth, duty cycle, and conformity
+evidence against the RF rules summarized in [`05_Governance.md`](05_Governance.md).
 
-### 433 MHz SiK telemetry clearance
+The initial workflow uses a direct USB cable between Pixhawk and QGroundControl, so the SiK
+link may be omitted. For a SiK-equipped build, use the
+[Holybro SiK documentation](https://docs.holybro.com/radio/sik-telemetry-radio-v3) and
+[PX4 SiK setup](https://docs.px4.io/main/en/telemetry/sik_radio) for the technical setup.
 
-Do not power either SiK radio for ordinary bench or flight use until its exact model,
-frequency range, configured hopping/channel behaviour, antenna gain, RF power, bandwidth,
-and duty cycle have been shown to satisfy the RF rules summarized in
-[`05_Governance.md`](05_Governance.md).
-
-Use a direct USB cable between Pixhawk and QGroundControl for all initial work. Resolve the
-SiK configuration with the vendor and, if necessary, Bundesnetzagentur before the radio
-test. Use the [Holybro SiK documentation](https://docs.holybro.com/radio/sik-telemetry-radio-v3)
-and [PX4 SiK setup](https://docs.px4.io/main/en/telemetry/sik_radio) for the technical setup.
-
-If the exact equipment and intended configuration are cleared, use the conservative profile
-in the conditional SiK test below. Configuration itself can cause transmission, so the lawful
-initial-configuration method must be resolved before power is applied.
+The conditional SiK test below supplies the project's conservative profile. Because
+configuration itself can cause transmission, its configuration method must be compatible
+with the conditions documented in `05_Governance.md`.
 
 ### RF implementation baseline for the other links
 
@@ -101,7 +97,7 @@ substitute an undocumented antenna.
 |---|---|---|
 | TX16S MK3 ↔ XR4 ExpressLRS | Verified LBT/EU hardware; `EU_CE_2400` for 2.4 GHz and, only if 868 MHz is enabled, `EU_868`; 10 mW TX maximum and explicit 10 mW receiver telemetry power with covered stock antennas | FCC regulatory domain, higher-power unlock, `MatchTX` telemetry power during acceptance, or an undocumented antenna |
 | Pi ↔ laptop Wi-Fi | Regulatory country `DE`; prefer 2.4 GHz; if the Pi operates while installed on the UAS at 5 GHz, use only channels 36, 40, 44, or 48 | On-UAS 5 GHz channels 52–64 or 100–140; country `00`, a foreign country, or a driver/firmware regulatory override |
-| SiK telemetry | Conditional profile in Stage 8 after the SiK hold is cleared | Factory 100 mW operation or configuration by trial and error on air |
+| SiK telemetry | Conditional profile in Stage 8 with documented RF parameters | Factory 100 mW operation or configuration by trial and error on air |
 
 Selecting an EU firmware domain does not replace the exact hardware/antenna conformity
 check. Verify the physical SKU/label and matching documents from the
@@ -157,7 +153,7 @@ Label both ends of every lead before closing the frame.
 | PDB XT30 outputs | four ESC power inputs | motor power | Match arm labels; leave service loops |
 | ESC signal/GND leads | Pixhawk PWM output bank | motor commands | Use the X500 airframe mapping verified in QGC |
 | M10 cable | Pixhawk `GPS1` | GNSS, compass, safety switch/buzzer/LED | Arrow forward, mast away from power wiring |
-| Air SiK radio | Pixhawk `TELEM1` | later MAVLink GCS link | Leave disconnected until RF hold point clears |
+| Air SiK radio | Pixhawk `TELEM1` | optional later MAVLink GCS link | Omit for the initial USB workflow |
 | XR4 CRSF | Pixhawk `TELEM3` | RC commands and CRSF telemetry | Cross TX/RX; reserve `TELEM2` for the Pi |
 | UBEC input | fused aircraft supply branch | companion power | Do not connect during initial aircraft bring-up |
 | UBEC 5.2 V output | Raspberry Pi power input | companion power | Custom, 5 A-rated harness required |
@@ -303,7 +299,7 @@ low-resistance path across the battery input.
    verify it later using QGroundControl's actuator identification.
 6. Mount the XR4 on an insulated pad and connect the custom CRSF harness to `TELEM3` as in the
    port plan. Route both antenna T elements away from carbon and power wiring.
-7. Leave `TELEM1` empty while the SiK RF hold remains. Leave `TELEM2` capped and reserved for
+7. Leave `TELEM1` empty for the initial USB workflow. Leave `TELEM2` capped and reserved for
    the Pi.
 8. Inspect every Pixhawk plug with a light: correct port, fully seated, no bent contact, no
    tension, and no connector inserted off by one pin.
@@ -397,9 +393,15 @@ the Pixhawk.
    that a receiver in that mode normally boots at its default, usually maximum, power until
    it receives a power update. See the official
    [ExpressLRS Lua settings guide](https://www.expresslrs.org/quick-start/transmitters/lua-howto/).
-6. For the simplest initial baseline, select 2.4-GHz-only operation. If the documented
-   dual-band/GemX mode is required, enable it only after both `EU_CE_2400` and `EU_868` are
-   verified and the 10 mW limits above survive a receiver and transmitter power cycle.
+6. For the initial link, select `RF Band: 2.4GHz`, `Packet Rate: 150Hz`,
+   `Switch Mode: Hybrid`, `Telem Ratio: Std`, and `Link Mode: Normal` if that item is shown.
+   `X-Band` is simultaneous sub-GHz plus 2.4 GHz GemX, while `900MHz` is sub-GHz only;
+   neither is the initial profile. ExpressLRS `3.4.0` is a firmware version, not a 3.4 GHz
+   band. The XR4 follows the compatible TX band after synchronization; configure its
+   telemetry power under `Other Devices` rather than looking for a separate receiver band
+   switch. If the documented dual-band/GemX mode is later required, enable it only after both
+   `EU_CE_2400` and `EU_868` are verified and the 10 mW limits above survive a receiver and
+   transmitter power cycle. The Lua band menu does not set the firmware regulatory domain.
 7. Bind, power-cycle both ends, reopen the Lua script/Web UI, and verify that the firmware,
    domains, band/mode, TX maximum, and receiver telemetry power persisted. Confirm a stable
    link and record packet rate and telemetry ratio as well.
@@ -409,7 +411,8 @@ the Pixhawk.
 1. In QGroundControl parameters, set `RC_CRSF_PRT_CFG` to `TELEM3`.
 2. Enable `RC_CRSF_TEL_EN` if bidirectional CRSF telemetry is wanted.
 3. Ensure no MAVLink/GPS instance is also assigned to `TELEM3`; unmap the conflicting
-   function if present, then reboot. Use PX4's
+   function if present. Reboot after changing the port assignment, before radio calibration.
+   Use PX4's
    [serial-port configuration guide](https://docs.px4.io/main/en/peripherals/serial_configuration)
    rather than assigning two functions to the same UART.
 4. Run QGroundControl Radio Setup. Verify channel direction, endpoints, centers, deadband,
@@ -417,15 +420,25 @@ the Pixhawk.
    control.
 5. Verify QGroundControl receives no RC input when the transmitter is turned off; “hold last
    value” is not an acceptable receiver failsafe.
+6. In **Vehicle Setup → Flight Modes** (and switch assignments), map the intended mode,
+   arm, Return, and kill channels. For the project's dedicated eight-channel TX16S model,
+   verify `RC_MAP_FLTMODE=6`, `RC_MAP_ARM_SW=5`, `RC_MAP_RETURN_SW=7`, and
+   `RC_MAP_KILL_SW=8` in **Parameters** after using the UI. Confirm the actual channel
+   monitor and every physical switch position before accepting these values; if the
+   transmitter model differs, map the channels observed in QGroundControl instead.
+
+The dedicated model in [`07_FlightModel.md`](07_FlightModel.md) puts arm on `CH5` and the
+three-position flight mode on `CH6`. ExpressLRS Hybrid/Wide transmits `CH5` as a two-position
+arm channel; a three-position mode switch on `CH5` cannot work as intended over this link.
 
 Keep the kill switch disarmed/inactive throughout setup. PX4's
 [radio-control setup](https://docs.px4.io/main/en/config/radio) and
 [CRSF guide](https://docs.px4.io/main/en/telemetry/crsf_telemetry) are authoritative if the
 parameter names or UI differ in the installed stable release.
 
-**Gate 7:** correct stick movement and switch states are visible in QGC, CRSF telemetry is
-stable, exact LBT/EU hardware evidence and post-power-cycle EU settings are recorded, and
-transmitter-off produces RC loss.
+**Gate 7:** correct stick movement, assigned modes, and switch states are visible in QGC;
+CRSF telemetry is stable, exact LBT/EU hardware evidence and post-power-cycle EU settings
+are recorded, and transmitter-off produces RC loss.
 
 ## Stage 8 — First battery power, still without propellers
 
@@ -448,18 +461,18 @@ transmitter-off produces RC loss.
 
 ### Conditional SiK-to-ground-station acceptance test
 
-This test does not depend on the ROS 2 autonomy stack, but it is conditional on clearing the
-433 MHz RF hold point above. Until then, continue using the direct Pixhawk USB connection and
-leave both SiK radios unpowered.
+This optional test does not depend on the ROS 2 autonomy stack. Run it when the build includes
+the SiK link; otherwise continue using the direct Pixhawk USB connection.
 
 1. Record the exact air- and ground-radio models, CE markings, firmware versions, antenna
-   part numbers/gain, and the matching EU Declaration of Conformity. If these do not cover
-   the exact 433 MHz units and supplied antennas, the hold remains in force.
-2. After that evidence and a lawful method of performing the initial reconfiguration are in
-   place, configure both radios with Mission Planner's `Initial Setup` → `Optional Hardware`
-   → `SiK Radio` page. Select the ground radio's COM port, select 57600 baud, leave Mission
-   Planner's main vehicle connection disconnected, and choose `Load Settings`. Use this
-   conservative German profile on **both** ends:
+   part numbers/gain, and the matching EU Declaration of Conformity for the exact 433 MHz
+   units and supplied antennas.
+2. Before applying power to **either** SiK radio, fit its correct antenna. Configure both
+   radios with Mission Planner's `Initial Setup` → `Optional Hardware` →
+   `SiK Radio` page using the configuration method assessed under `05_Governance.md`. Select
+   the ground radio's COM port, select 57600 baud, leave Mission Planner's main vehicle
+   connection disconnected, and choose `Load Settings`. Use this conservative German profile
+   on **both** ends:
 
    | SiK setting | Value |
    |---|---:|
@@ -479,35 +492,55 @@ leave both SiK radios unpowered.
    the [SiK parameters that must match](https://ardupilot.org/copter/docs/common-3dr-radio-advanced-configuration-and-technical-information.html),
    and the same conservative
    [European frequency/power/duty profile](https://ardupilot.org/copter/docs/common-telemetry-radio-regional-regulations.html).
-3. With all power removed and propellers still absent, attach the correct antenna to each
-   radio. Mount the air radio and restrain its antenna and cable away from the XR4 antennas,
+3. Before switching away from the direct Pixhawk USB connection, open **QGroundControl →
+   Vehicle Setup → Parameters** and verify the Pixhawk's SiK/GCS MAVLink instance. PX4 normally
+   supplies these `TELEM1` defaults; change only a value that differs, then reboot and verify
+   the saved values. Match the 57600 baud setting to both SiK radios:
+
+   | PX4 parameter | Required check for this build |
+   |---|---|
+   | `MAV_0_CONFIG` | `TELEM 1` (not `TELEM2`/`TELEM3`) |
+   | `SER_TEL1_BAUD` | `57600` |
+   | `MAV_0_MODE` | `Normal` GCS stream profile |
+   | `MAV_0_RATE` | keep the installed stable PX4 default initially; record its value |
+   | `MAV_0_RADIO_CTL` | enabled, if the radio reports `RADIO_STATUS` |
+   | `MAV_0_FLOW_CTRL` | auto-detected initially; do not force on without a wired RTS/CTS path |
+
+   Ensure no other service is assigned to `TELEM1`. These are **Pixhawk** parameters, not
+   SiK RF settings; QGroundControl cannot establish the radios' frequency, RF power, duty
+   cycle, or conformity. See [PX4 serial-port configuration](https://docs.px4.io/main/en/peripherals/serial_configuration).
+4. With all power removed and propellers still absent, mount the air radio and restrain its
+   antenna and cable away from the XR4 antennas,
    GNSS/compass, carbon frame, and high-current wiring.
-4. Connect the air radio to Pixhawk `TELEM1`. Connect the ground radio directly to the laptop
+5. Connect the air radio to Pixhawk `TELEM1`. Connect the ground radio directly to the laptop
    by USB. Do not use an unpowered USB hub.
-5. Close any QGroundControl connection to the Pixhawk's direct USB port, then disconnect that
+6. Close any QGroundControl connection to the Pixhawk's direct USB port, then disconnect that
    cable. This ensures the next result actually uses the SiK path.
-6. Start QGroundControl, turn on the RC transmitter, and battery-power the propeller-free
-   aircraft. Confirm the ground radio appears as a serial device and QGroundControl connects
-   automatically. If it does not, inspect the radio and QGC logs before changing settings;
-   do not randomly change baud rate, firmware, or one end of the radio pair.
-7. Verify the correct vehicle identity and that heartbeat, attitude, GNSS, battery, RC, and
+7. In **QGroundControl → Application Settings → Comm Links**, ensure SiK Radio auto-connect
+   is enabled. Turn on the RC transmitter and battery-power the propeller-free aircraft.
+   Confirm the ground radio appears as a serial device and QGroundControl connects. If it
+   does not auto-connect, add a manual **Serial** Comm Link for that device at **57600 baud**
+   (leave high-latency mode off initially). Do not keep both auto-connect and a manual link
+   competing for the same device. If connection still fails, inspect the radio and QGC logs
+   before changing settings; do not randomly change baud rate, firmware, or one end of the
+   radio pair. See [QGC Comm Links](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/settings_view/comm_links.html).
+8. Verify the correct vehicle identity and that heartbeat, attitude, GNSS, battery, RC, and
    vehicle-status values continue to update. Read a known parameter and confirm a parameter
    refresh completes without disconnecting.
-8. Observe the available local/remote RSSI, noise, error-correction, receive-error, and packet
+9. Observe the available local/remote RSSI, noise, error-correction, receive-error, and packet
    loss/link-drop indicators for at least 10 minutes. Record the test distance, antenna
    orientation, values, disconnects, and any QGroundControl warnings.
-9. Test both startup orders: aircraft then ground radio, and ground radio then aircraft. In
+10. Test both startup orders: aircraft then ground radio, and ground radio then aircraft. In
    each case QGroundControl must reconnect without editing settings.
-10. With propellers removed and the aircraft safely restrained, disconnect only the ground
-   radio from the laptop. Confirm PX4 reports data-link loss after the configured timeout and
-   takes the bench-safe action selected in Stage 11. Reconnect and confirm recovery is
-   understood and logged.
-11. Shut down by disconnecting the flight battery first, then the ground radio. Inspect both
+11. Defer the intentional data-link-loss test until Stage 11, after its PX4 timeout and action
+    have been configured. Do not assume a factory failsafe setting is bench-safe.
+12. Shut down by disconnecting the flight battery first, then the ground radio. Inspect both
     radios, their connectors, and the air-radio cable for abnormal heat or looseness.
 
 **SiK gate:** a stable 10-minute MAVLink/QGroundControl session, correct parameter and live
-telemetry exchange, automatic reconnection in either startup order, and deterministic
-data-link-loss detection. This bench test does not replace a lawful outdoor range test.
+telemetry exchange, and automatic reconnection in either startup order. Complete the separate
+data-link-loss/failsafe gate in Stage 11 before treating the link as flight-ready. This bench
+test does not replace a lawful outdoor range test.
 
 ## Stage 9 — Calibrate sensors and battery sensing
 
@@ -523,6 +556,10 @@ Work through QGroundControl Vehicle Setup in this order:
 5. **Level horizon:** use a truly level surface and the aircraft's normal landing gear.
 6. **Battery:** select/configure the actual power module. Compare reported voltage and
    current with trusted instruments; calibrate only from measurements, not expected values.
+   In **Vehicle Setup → Power**, check `BAT1_SOURCE`, `BAT1_N_CELLS` (4S), and
+   `BAT1_CAPACITY` against the installed module and pack. Record the measured voltage/current
+   scaling and any corresponding `BAT1_*` values changed by QGroundControl. Do not copy
+   calibration coefficients from another power-module variant.
 
 The selected 5500 mAh pack is outside Holybro's published 2000–5000 mAh reference range.
 Enter the actual capacity but treat remaining percentage as an estimate until current-sensor
@@ -543,7 +580,10 @@ of obvious interference, and battery voltage agrees with the meter.
 2. In QGroundControl Actuators, use the identify/test function at the minimum useful level to
    pulse one output at a time.
 3. For each output, record which physical motor moves. If the wrong corner moves, change the
-   actuator function assignment or connector mapping; do not compensate mentally.
+   actuator function assignment or connector mapping in **Actuator Outputs**; do not
+   compensate mentally. Record the final `Motor 1`–`Motor 4` function-to-physical-output
+   map. The underlying `PWM_*_FUNC*` parameter names depend on the selected output bank, so
+   use QGroundControl's displayed mapping rather than copying numeric assignments blindly.
 4. Verify each motor's required direction against QGroundControl's displayed X500 geometry.
    If direction is wrong, disconnect the battery and correct it by the ESC-supported method
    (for a conventional three-phase motor, usually swap any two phase wires). Do not alter
@@ -570,21 +610,31 @@ values from SITL.
 
 1. Assign an intentional arm switch and verify disarm.
 2. Configure the protected kill switch and test its indication **without propellers**.
-3. Configure RC-loss action, timeout, and recovery behaviour. For bench testing, a Land or
-   Disarm action is easier to verify safely than Return; choose final in-flight behaviour only
-   after understanding mode/position requirements.
-4. Configure data-link-loss action separately. Keep in mind that USB is not the future SiK
-   flight link and that the 433 MHz radio remains on hold.
-5. Configure conservative battery warning, critical, and emergency thresholds. Do not enable
+3. In **Vehicle Setup → Safety**, set and record RC-loss timeout `COM_RC_LOSS_T` and action
+   `NAV_RCL_ACT`; review any mode exceptions (`COM_RCL_EXCEPT`) and recovery behaviour. For
+   bench testing, a Land or Disarm action is easier to verify safely than Return; choose
+   final in-flight behaviour only after understanding mode/position requirements.
+4. Configure ground-station data-link loss separately: set and record `COM_DL_LOSS_T` and
+   `NAV_DLL_ACT`, and review `COM_DLL_EXCEPT`. If SiK is fitted, use its QGroundControl link
+   for the loss test, not the direct Pixhawk USB connection. If SiK is omitted, use the
+   actual intended GCS path. Test the action in step 8 after all failsafes are configured.
+5. Configure conservative battery warning, critical, and emergency thresholds
+   (`BAT_LOW_THR`, `BAT_CRIT_THR`, `BAT_EMERGEN_THR`) and the low-battery action
+   (`COM_LOW_BAT_ACT`) in **Vehicle Setup → Safety**. Do not enable
    flight termination merely because it appears in a generic example; an aircraft without a
    recovery device will fall immediately.
-6. Configure return height only after surveying the intended test site and understanding
-   PX4 Return mode.
-7. Set an initial geofence appropriate to the eventual approved test area, with an action
-   that has been reviewed deliberately.
+6. In **Vehicle Setup → Safety → Return**, review `RTL_RETURN_ALT` and the related Return
+   behaviour (`RTL_DESCEND_ALT`, `RTL_LAND_DELAY`, and the multicopter cone settings).
+   Set a site-appropriate return height only after surveying the intended test site and
+   understanding PX4 Return mode; do not copy the simulator's altitude.
+7. In **Vehicle Setup → Safety → Geofence**, set an initial geofence appropriate to the
+   eventual approved test area. Record `GF_MAX_HOR_DIST`, `GF_MAX_VER_DIST`, and `GF_ACTION`;
+   review the breach action deliberately and do not choose Terminate by default.
 8. With props removed, arm only if all checks pass and the aircraft is restrained. Verify:
    - RC off causes the configured RC-loss event/action;
-   - loss of the active QGC link causes the configured data-link event/action;
+   - disconnecting **only the ground radio** from the laptop (or the actual intended GCS
+     path if SiK is omitted) produces the configured data-link event/action after the
+     timeout; reconnect and verify recovery;
    - kill switch stops outputs;
    - disarm stops outputs;
    - reconnect/recovery behaviour matches the plan.
@@ -749,13 +799,14 @@ location is available.
 6. Put the aircraft on the ground before connecting the battery. Establish a no-entry circle
    around it.
 
-**Gate 14:** two people sign off propeller type/direction/retention and the flight-area hold
-points are cleared.
+**Gate 14:** two people sign off propeller type/direction/retention and the flight-area setup
+is ready.
 
 ## Stage 15 — Optional manual maiden hover (no autonomy stack)
 
-This stage is intentionally optional. Do not perform it until the outdoor-operation and RF
-legal questions are resolved, weather and site are suitable, and the pilot is competent.
+This stage is intentionally optional and assumes an operation consistent with
+[`05_Governance.md`](05_Governance.md), suitable weather and site conditions, and a competent
+pilot.
 Use the current [PX4 first-flight guidance](https://docs.px4.io/main/en/flying/first_flight_guidelines)
 and [basic multicopter flying guide](https://docs.px4.io/main/en/flying/basic_flying_mc),
 along with QGroundControl's [first-flight guide](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/getting_started/quick_start.html)
@@ -776,7 +827,7 @@ and [flight-readiness status](https://docs.px4.io/main/en/flying/pre_flight_chec
 - [ ] RC link quality/range test completed according to RadioMaster/ExpressLRS guidance;
 - [ ] Return height, geofence, RC loss, and battery actions reviewed for this site;
 - [ ] Pi/autonomy stack absent or powered down; no unvalidated offboard command source;
-- [ ] SiK used only if its RF hold point has been formally cleared.
+- [ ] SiK configuration and supporting RF evidence recorded if the optional link is fitted.
 
 ### Flight card
 
@@ -894,7 +945,7 @@ records, and `.ulg` files.
 | Pi network interface / address plan / loss / latency / transfer / recovery | |
 | Pi/laptop Wi-Fi country / active band / channel / frequency | |
 | Legal classification and evidence | |
-| Operator/pilot/site prerequisites verified | |
+| Operator/pilot/site records | |
 | Open defects / deviations | |
 | Gate approvals (0–15) | |
 
