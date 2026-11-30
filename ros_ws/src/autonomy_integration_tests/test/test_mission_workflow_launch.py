@@ -87,7 +87,12 @@ class TestMissionWorkflow(unittest.TestCase):
         self.assertIsNotNone(self.client.diagnostics)
         self.assertIsNotNone(self.client.path)
         self.assertIsNotNone(self.client.markers)
-        self.assertEqual(self.client.path.header.frame_id, "map")
+        self.assertEqual(self.client.path.header.frame_id, "local_enu")
+        self.assertTrue(self.client.path.poses)
+        for pose in self.client.path.poses:
+            self.assertEqual(pose.header.frame_id, "local_enu")
+        for marker in self.client.markers.markers:
+            self.assertEqual(marker.header.frame_id, "local_enu")
 
         self._assert_rate(self.client.vehicle_state_times, 8.0, 12.0)
         self._assert_rate(self.client.safety_status_times, 1.5, 2.5)

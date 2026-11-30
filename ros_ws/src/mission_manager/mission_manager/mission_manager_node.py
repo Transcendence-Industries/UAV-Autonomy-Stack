@@ -29,9 +29,9 @@ from rclpy.qos import (
 
 from mission_manager.mission_policy import (
     abort_target,
+    position_above_home,
     ready_to_fly,
     ready_to_start,
-    takeoff_target,
 )
 
 
@@ -60,6 +60,11 @@ class MissionManager(Node):
         MissionState.DISARMING,
         MissionState.FAILSAFE,
         MissionState.RETURN_HOME,
+    }
+    ABORTABLE_STATES = ACTIVE_STATES - {
+        MissionState.LANDING,
+        MissionState.DISARMING,
+        MissionState.FAILSAFE,
     }
 
     def __init__(self):
@@ -98,7 +103,6 @@ class MissionManager(Node):
         self.state_reason = "initialized"
         self.state_started_at = time.monotonic()
         self.current_waypoint_index = 0
-        self.takeoff_origin: Optional[tuple[float, float]] = None
         self.home_position: Optional[tuple[float, float, float]] = None
         self.pause_position: Optional[tuple[float, float, float]] = None
         self.vehicle_state: Optional[VehicleState] = None
@@ -257,13 +261,12 @@ class MissionManager(Node):
                 response, "Vehicle or safety state is not ready"
             )
 
-        target = takeoff_target(self.vehicle_state, self.takeoff_altitude)
-        if target is None:
+        home_position = self._vehicle_position()
+        if home_position is None:
             return self._mission_reject(
                 response, "Valid local position is required"
             )
-        self.takeoff_origin = (target[0], target[1])
-        self.home_position = (target[0], target[1], 0.0)
+        self.home_position = home_position
         self.pause_position = None
         self.current_waypoint_index = 0
         self._transition(
@@ -298,7 +301,7 @@ class MissionManager(Node):
         return self._mission_accept(response, "Mission resumed")
 
     def _handle_abort(self, request, response):
-        if self.state not in self.ACTIVE_STATES - {MissionState.FAILSAFE}:
+        if self.state not in self.ABORTABLE_STATES:
             return self._mission_reject(response, "Mission is not abortable")
         target = abort_target(
             self.abort_action,
@@ -344,25 +347,17 @@ class MissionManager(Node):
         self._publish_status()
 
     def _publish_takeoff_setpoint(self):
-        if self.takeoff_origin is None:
+        if self.home_position is None:
             return
         self._publish_setpoint(
-            (
-                self.takeoff_origin[0],
-                self.takeoff_origin[1],
-                -abs(self.takeoff_altitude),
-            )
+            position_above_home(self.home_position, self.takeoff_altitude)
         )
 
     def _execute_return_home(self):
         if not self._return_home_available():
             self._transition(MissionState.FAILSAFE, "return_home_unavailable")
             return
-        target = (
-            self.home_position[0],
-            self.home_position[1],
-            -abs(self.takeoff_altitude),
-        )
+        target = position_above_home(self.home_position, self.takeoff_altitude)
         self._publish_setpoint(target)
         if self._distance_to(target) <= self.acceptance_radius:
             self._transition(MissionState.LANDING, "home_reached")
@@ -379,6 +374,7 @@ class MissionManager(Node):
     def _publish_status(self):
         msg = MissionStatus()
         msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = "local_ned"
         msg.state = int(self.state)
         msg.state_name = self.state.name
         msg.state_reason = self.state_reason
@@ -400,10 +396,7 @@ class MissionManager(Node):
             self.state == MissionState.PAUSED
             and self._ready_to_fly(time.monotonic())
         )
-        msg.abortable = (
-            self.state in self.ACTIVE_STATES
-            and self.state != MissionState.FAILSAFE
-        )
+        msg.abortable = self.state in self.ABORTABLE_STATES
         self.status_pub.publish(msg)
 
     def _publish_event(
@@ -462,6 +455,7 @@ class MissionManager(Node):
             self._transition(MissionState.FAILSAFE, "safety_land_directive")
         elif (
             self.safety_directive.action == SafetyDirective.RETURN_HOME
+            and self.state in self.ABORTABLE_STATES
             and self.state != MissionState.RETURN_HOME
         ):
             if self._return_home_available():
@@ -525,9 +519,10 @@ class MissionManager(Node):
 
     def _reached_takeoff_altitude(self):
         position = self._vehicle_position()
-        if position is None:
+        if position is None or self.home_position is None:
             return False
-        return abs(position[2] + abs(self.takeoff_altitude)) <= 0.35
+        target = position_above_home(self.home_position, self.takeoff_altitude)
+        return abs(position[2] - target[2]) <= 0.35
 
     def _distance_to(self, waypoint):
         position = self._vehicle_position()

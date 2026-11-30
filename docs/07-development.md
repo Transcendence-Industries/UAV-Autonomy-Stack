@@ -60,6 +60,9 @@ geofence return-home, low and critical battery recovery, stale-setpoint
 landing, node termination, Micro XRCE-DDS loss, direct safety landing, QoS,
 and publication rates.
 
+GitHub Actions runs the same command on pushes and pull requests and attaches
+the SITL log on failure when the runner produced one.
+
 The SITL runner uses Compose project `uav_system_test` and ROS domain 73 by
 default. Override the domain when necessary:
 

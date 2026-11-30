@@ -21,14 +21,9 @@ def ready_to_start(vehicle, vehicle_fresh, safety, safety_fresh):
     )
 
 
-def takeoff_target(vehicle, takeoff_altitude):
-    if vehicle is None or not vehicle.local_position_valid:
-        return None
-    return (
-        float(vehicle.position.x),
-        float(vehicle.position.y),
-        -abs(float(takeoff_altitude)),
-    )
+def position_above_home(home_position, altitude):
+    x, y, z = home_position
+    return x, y, z - altitude
 
 
 def abort_target(abort_action, return_home_available):

@@ -22,6 +22,7 @@ from std_msgs.msg import Bool
 class FakePx4(Node):
     def __init__(self):
         super().__init__("fake_px4")
+        self.ground_z = self.declare_parameter("ground_z", 0.0).value
         qos = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
             durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -70,7 +71,7 @@ class FakePx4(Node):
         self.position_valid = True
         self.telemetry_enabled = True
         self.landing = False
-        self.position = [0.0, 0.0, 0.0]
+        self.position = [0.0, 0.0, self.ground_z]
         self.target = list(self.position)
         self.create_timer(0.05, self._tick)
 
@@ -83,7 +84,7 @@ class FakePx4(Node):
             self.offboard = True
         elif msg.command == VehicleCommand.VEHICLE_CMD_NAV_LAND:
             self.landing = True
-            self.target = [self.position[0], self.position[1], 0.0]
+            self.target = [self.position[0], self.position[1], self.ground_z]
 
     def _setpoint_cb(self, msg):
         if self.landing:
@@ -106,9 +107,9 @@ class FakePx4(Node):
 
     def _tick(self):
         self._move_toward_target(0.08)
-        landed = self.position[2] > -0.05
+        landed = self.position[2] > self.ground_z - 0.05
         if self.landing and landed:
-            self.position[2] = 0.0
+            self.position[2] = self.ground_z
             self.offboard = False
 
         if not self.telemetry_enabled:

@@ -61,7 +61,6 @@ def generate_launch_description():
                 executable="visualization_node",
                 name="visualization_node",
                 output="screen",
-                parameters=[system_config],
             ),
         ]
     )

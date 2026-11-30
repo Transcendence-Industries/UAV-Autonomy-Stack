@@ -57,6 +57,17 @@ a launch namespace.
 | `vehicle/set_control_mode` | Bridge | Mission |
 | `mission/{start,pause,resume,abort}` | Mission | Operator or API |
 
+## Coordinate Frames
+
+The bridge publishes vehicle state and accepts position setpoints in
+`local_ned`, the PX4 local north-east-down frame. The mission home in
+`mission/status` uses that same frame.
+
+Visualization publishes paths and markers in `local_enu`, the east-north-up
+representation of the same PX4 local origin. Use `local_enu` as the fixed frame
+when viewing the standalone simulation. To overlay these topics on a SLAM map,
+publish the transform relating `map` and `local_enu` through TF.
+
 ## Launch
 
 The complete graph starts with:

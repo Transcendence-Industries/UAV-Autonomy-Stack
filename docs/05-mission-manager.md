@@ -6,7 +6,7 @@ dependency on `px4_msgs`.
 ## Responsibilities
 
 - Consume normalized `vehicle/state` and `safety/status`
-- Capture takeoff origin X/Y from fresh vehicle state
+- Capture the local NED home position from fresh vehicle state
 - Publish takeoff, waypoint, and pause-hold position setpoints
 - Provide typed start, pause, resume, and abort services
 - Publish typed mission status and transition events
@@ -15,8 +15,8 @@ dependency on `px4_msgs`.
 ## Mission States
 
 `IDLE`, `WAITING_FOR_VEHICLE`, `READY`, `ARMING`, `TAKEOFF`,
-`WAYPOINT_MISSION`, `PAUSED`, `LANDING`, `DISARMING`, `COMPLETE`, and
-`FAILSAFE`.
+`WAYPOINT_MISSION`, `PAUSED`, `RETURN_HOME`, `LANDING`, `DISARMING`,
+`COMPLETE`, and `FAILSAFE`.
 
 Each transition records a reason in `mission/status` and `mission/events`.
 
@@ -29,7 +29,7 @@ All mission services use `autonomy_interfaces/srv/MissionCommand`:
 | `mission/start` | Start from a healthy `READY` or `COMPLETE` state |
 | `mission/pause` | Hold current local position |
 | `mission/resume` | Resume waypoint progression when safety is nominal |
-| `mission/abort` | Enter failsafe landing |
+| `mission/abort` | Request the configured recovery action before landing begins |
 
 ## Readiness
 
@@ -45,5 +45,6 @@ Default freshness values are defined in
 ## Configuration
 
 Mission waypoints remain in
-`ros_ws/src/mission_manager/configs/mission.yaml`. Coordinates use local NED,
-so altitude above the origin has negative Z.
+`ros_ws/src/mission_manager/configs/mission.yaml` and use absolute local NED
+coordinates. The configured takeoff altitude is a height above the captured
+home position. Takeoff and return-home both use that height.

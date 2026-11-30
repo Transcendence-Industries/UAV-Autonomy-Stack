@@ -13,8 +13,8 @@ flight.
   directive.
 - Geofence breaches and low battery produce `RETURN_HOME` when local position
   is valid.
-- Return-home flies to the captured local-NED takeoff origin at mission
-  altitude, then transitions to landing.
+- Return-home flies over the captured local NED home position at the configured
+  height above home, then transitions to landing.
 - The bridge consumes critical land directives directly.
 - Mission state timeouts enter `FAILSAFE`.
 - Operator abort defaults to `FAILSAFE` land and can be configured to
@@ -39,6 +39,8 @@ When multiple conditions are active, the most conservative action wins:
 
 If return-home cannot run because home or local position is unavailable, the
 mission manager degrades to failsafe land.
+Once landing begins, landing and disarming take precedence over a continuing
+return-home request. A critical land directive can still enter failsafe.
 
 ## Geofence
 

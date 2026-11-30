@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 from mission_manager.mission_policy import (
     abort_target,
+    position_above_home,
     ready_to_start,
-    takeoff_target,
 )
 
 
@@ -31,6 +31,9 @@ def test_start_requires_nominal_fresh_inputs():
     assert ready_to_start(vehicle(), True, safety(), True)
     assert not ready_to_start(vehicle(), False, safety(), True)
     assert not ready_to_start(vehicle(), True, safety(healthy=False), True)
+    assert not ready_to_start(
+        vehicle(local_position_valid=False), True, safety(), True
+    )
 
 
 def test_start_rejects_armed_vehicle():
@@ -43,14 +46,9 @@ def test_start_allows_bridge_to_establish_offboard_before_preflight_passes():
     )
 
 
-def test_takeoff_target_uses_current_xy_and_negative_altitude():
-    assert takeoff_target(vehicle(), 5.0) == (3.0, 4.0, -5.0)
-
-
-def test_takeoff_target_requires_valid_position():
-    assert takeoff_target(
-        vehicle(local_position_valid=False), 5.0
-    ) is None
+def test_position_above_home_uses_captured_local_altitude():
+    assert position_above_home((3.0, 4.0, 0.0), 5.0) == (3.0, 4.0, -5.0)
+    assert position_above_home((3.0, 4.0, -0.5), 5.0) == (3.0, 4.0, -5.5)
 
 
 def test_abort_policy_maps_land_and_return_home():

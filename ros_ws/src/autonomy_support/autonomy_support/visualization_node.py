@@ -7,12 +7,12 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 
 class VisualizationNode(Node):
+    LOCAL_ENU_FRAME = "local_enu"
+
     def __init__(self):
         super().__init__("visualization_node")
-        self.declare_parameter("display_frame", "map")
-        self.display_frame = self.get_parameter("display_frame").value
         self.path = Path()
-        self.path.header.frame_id = self.display_frame
+        self.path.header.frame_id = self.LOCAL_ENU_FRAME
         self.latest_vehicle = None
         self.path_pub = self.create_publisher(
             Path, "visualization/path", 1
@@ -34,7 +34,7 @@ class VisualizationNode(Node):
     def _setpoint_cb(self, msg):
         pose = PoseStamped()
         pose.header.stamp = msg.header.stamp
-        pose.header.frame_id = self.display_frame
+        pose.header.frame_id = self.LOCAL_ENU_FRAME
         pose.pose.position.x = msg.position.y
         pose.pose.position.y = msg.position.x
         pose.pose.position.z = -msg.position.z
@@ -55,7 +55,7 @@ class VisualizationNode(Node):
             return
         marker = Marker()
         marker.header.stamp = self.get_clock().now().to_msg()
-        marker.header.frame_id = self.display_frame
+        marker.header.frame_id = self.LOCAL_ENU_FRAME
         marker.ns = "vehicle"
         marker.id = 0
         marker.type = Marker.SPHERE

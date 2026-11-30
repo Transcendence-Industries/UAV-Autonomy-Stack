@@ -7,7 +7,9 @@ import launch_testing.actions
 import os
 
 
-def system_test_description(namespace="", mission_config_filename="mission.test.yaml"):
+def system_test_description(
+    namespace="", mission_config_filename="mission.test.yaml", *, ground_z=0.0
+):
     test_share = get_package_share_directory("autonomy_integration_tests")
     support_share = get_package_share_directory("autonomy_support")
     system_launch = os.path.join(
@@ -22,6 +24,7 @@ def system_test_description(namespace="", mission_config_filename="mission.test.
         name="fake_px4",
         namespace=namespace,
         output="screen",
+        parameters=[{"ground_z": ground_z}],
     )
     system = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(system_launch),
