@@ -8,11 +8,12 @@ flowchart LR
     Safety -- safety/status/directive --> Mission
     Safety -- safety/directive --> Bridge
     Bridge -- vehicle/state --> Telemetry[telemetry_node]
-    Mission -- mission/status/events --> Telemetry
-    Safety -- safety/status/directive --> Telemetry
+    Mission -- mission/status --> Telemetry
+    Safety -- safety/status --> Telemetry
     Telemetry -- telemetry/diagnostics --> Ops[Operator tools]
     Bridge -- vehicle/state --> Visualization[visualization_node]
-    Mission -- setpoint/status --> Visualization
-    Safety -- safety/status --> Visualization
-    Visualization -- path/markers --> Ops
+    Bridge -- localization/odom --> Visualization
+    Bridge -- localization/odom and TF --> RViz[RViz]
+    Mission -- vehicle/position_setpoint --> Visualization
+    Visualization -- path/markers --> RViz
     PX4 --> Gazebo[Gazebo Simulation]

@@ -13,6 +13,7 @@ PX4 through `px4_msgs`.
 | `/fmu/out/vehicle_status_v1` | PX4 to bridge | Arming, mode, failsafe, preflight |
 | `/fmu/out/vehicle_local_position_v1` | PX4 to bridge | Position and velocity |
 | `/fmu/out/vehicle_land_detected` | PX4 to bridge | Landed state |
+| `/fmu/out/vehicle_odometry` | PX4 to bridge | EKF2 pose, velocity, angular rate, and variances when localization is enabled |
 
 These names are bridge parameters, allowing multi-vehicle topic remapping
 without changing mission or support nodes.
@@ -34,6 +35,13 @@ failsafe and storage checks are unchanged.
 The bridge publishes `autonomy_interfaces/msg/VehicleState` and exposes typed
 vehicle command services. Other packages do not depend on PX4 constants, topic
 names, or QoS.
+
+With `localization:=true`, the bridge publishes
+`nav_msgs/msg/Odometry` on `localization/odom` and broadcasts its matching
+TF. It uses PX4's DDS-synchronized measurement timestamp and the local
+position validity flags. The default 500 ms vehicle-state timeout applies to
+odometry sample freshness and the validity stream. See
+[Coordinate Frames](02-architecture.md#coordinate-frames) for the frame tree.
 
 ## Offboard Loss Handling
 

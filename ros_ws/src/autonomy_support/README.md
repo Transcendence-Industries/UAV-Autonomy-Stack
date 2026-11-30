@@ -9,7 +9,9 @@ ROS2 package containing support nodes and the full-system launch file.
 - `telemetry_node`: publishes `telemetry/diagnostics` for operator and
   dashboard tooling
 - `visualization_node`: publishes path and marker data for RViz/Foxglove,
-  converting NED control data to the configured display frame
+  converting NED setpoints to ENU for display. It uses vehicle state in
+  `local_enu` in standard mode and odometry pose and heading in `odom` when
+  localization is enabled
 
 ## Launch
 
@@ -21,7 +23,9 @@ ros2 launch autonomy_support autonomy_system.launch.py
 
 Optional arguments:
 
-- `namespace`: vehicle namespace for project-owned ROS names
+- `namespace`: vehicle namespace for project-owned ROS names and localization frames
+- `localization`: enables PX4-derived odometry, TF, and odometry-backed
+  visualization. Defaults to `false`
 - `system_config`: system parameter file
 - `mission_config`: mission waypoint file
 

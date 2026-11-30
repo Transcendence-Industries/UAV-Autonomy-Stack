@@ -1,7 +1,5 @@
 # Troubleshooting
 
-This document is a placeholder for known failure modes and recovery steps.
-
 ## Initial Checks
 
 - Confirm Docker is running.
@@ -20,6 +18,46 @@ ros2 topic echo /mission/status
 ros2 topic echo /safety/status
 ```
 
+## RViz Window or Empty View
+
+If the RViz window does not open, check the container from the graphical host.
+Confirm X11 access and that `DISPLAY` is set in the shell that launched Compose.
+
+```bash
+docker logs --tail 100 rviz
+```
+
+The bundled RViz view uses `odom`. A `tf2_echo` message about a missing frame
+can appear before the listener receives its first transform. If the warning
+persists after `mission/status` reaches `READY`, run these commands inside
+the autonomy container with the ROS environment sourced.
+
+```bash
+ros2 param get /flight_controller_bridge localization
+ros2 topic echo --once /localization/odom
+ros2 run tf2_ros tf2_echo odom base_link
+```
+
+If localization is disabled, use `LOCALIZATION=true make stack_reboot` for the
+odometry view. For standard mode, the path and marker topics use `local_enu`.
+
+If the autonomy container receives odometry and RViz still receives no data,
+check that the RViz container uses the mounted UDP configuration.
+
+```bash
+docker exec rviz printenv FASTRTPS_DEFAULT_PROFILES_FILE
+```
+
+The expected value is `/opt/uav_ws/rviz-fastdds.xml`. To apply an RViz Compose
+change to a running full stack, recreate just the viewer from the repository
+root.
+
+```bash
+docker compose -p uav_stack \
+  -f docker/docker-compose.sim.yaml -f docker/docker-compose.dev.yaml \
+  up --detach --no-deps --no-build --pull never rviz
+```
+
 ## Common Areas To Document
 
 - Gazebo window or rendering issues
@@ -32,8 +70,3 @@ ros2 topic echo /safety/status
 - ROS2 topic visibility problems
 - Safety status stale or critical during active flight
 - Bridge stale-setpoint hold followed by land
-
-## Documentation TODO
-
-Replace this placeholder with concrete symptoms, likely causes, diagnostic
-commands, and fixes as issues are encountered.

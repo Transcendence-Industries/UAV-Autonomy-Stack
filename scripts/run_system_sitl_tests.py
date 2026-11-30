@@ -94,8 +94,8 @@ def kill_bridge():
 
 
 def collect_logs():
-    log_dir = ROOT / "test-results"
-    log_dir.mkdir(exist_ok=True)
+    log_dir = ROOT / "log" / "test-results"
+    log_dir.mkdir(parents=True, exist_ok=True)
     result = compose("logs", "--no-color", check=False, capture=True)
     (log_dir / "system-sitl.log").write_text(
         result.stdout + result.stderr, encoding="utf-8"

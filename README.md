@@ -1,7 +1,7 @@
 # UAV-Autonomy-Stack
 
 Simulation-first autonomous UAV stack built around PX4, ROS2 Humble, Docker,
-Gazebo, Micro XRCE-DDS, and QGroundControl.
+Gazebo, Micro XRCE-DDS, RViz, and QGroundControl.
 
 The current system provides a reproducible PX4 SITL environment and a ROS2
 mission manager capable of running a configurable waypoint mission through PX4
@@ -15,6 +15,8 @@ offboard position control.
 - ROS2 mission manager with explicit start, pause, resume, and abort services
 - Configurable waypoint mission using local NED coordinates
 - Basic telemetry publication and failsafe landing behavior
+- PX4-derived ROS odometry and TF in localization mode, with an RViz view for
+  the estimated trajectory, commanded path, and vehicle heading
 
 ## Quickstart
 
@@ -32,11 +34,14 @@ xhost +local:docker
 scripts/start_qgc.sh
 ```
 
-Start the full simulation and mission-manager stack:
+Start the full simulation stack, including RViz:
 
 ```bash
 make stack_up
 ```
+
+For the localization demo, start with `LOCALIZATION=true make stack_up`. If
+the stack is already running, use `LOCALIZATION=true make stack_reboot`.
 
 Run the complete automated unit, ROS integration, and headless SITL suite:
 

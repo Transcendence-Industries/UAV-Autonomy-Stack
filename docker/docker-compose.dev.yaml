@@ -9,4 +9,22 @@ services:
     environment:
       ROS_DOMAIN_ID: "0"
       RMW_IMPLEMENTATION: rmw_fastrtps_cpp
-    command: bash -lc "source /opt/ros/humble/setup.bash && source /opt/uav_ws/install/setup.bash && ros2 launch autonomy_support autonomy_system.launch.py"
+    command: bash -lc "source /opt/ros/humble/setup.bash && source /opt/uav_ws/install/setup.bash && ros2 launch autonomy_support autonomy_system.launch.py localization:=${LOCALIZATION:-false}"
+
+  rviz:
+    image: uav-dev:latest
+    container_name: rviz
+    network_mode: host
+    environment:
+      DISPLAY: ${DISPLAY:-}
+      QT_X11_NO_MITSHM: "1"
+      ROS_DOMAIN_ID: "0"
+      RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+      FASTRTPS_DEFAULT_PROFILES_FILE: /opt/uav_ws/rviz-fastdds.xml
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ../config/rviz/localization.rviz:/opt/uav_ws/localization.rviz:ro
+      - ../config/rviz/fastdds-udp.xml:/opt/uav_ws/rviz-fastdds.xml:ro
+    command: bash -lc "source /opt/ros/humble/setup.bash && exec rviz2 -d /opt/uav_ws/localization.rviz"
+    depends_on:
+      - autonomy_stack

@@ -1,6 +1,6 @@
 .vscode/
 bin/
-test-results/
+log/
 
 ros_ws/build/
 ros_ws/install/

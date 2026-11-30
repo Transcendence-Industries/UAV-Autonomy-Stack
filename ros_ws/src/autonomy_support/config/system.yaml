@@ -11,6 +11,7 @@ flight_controller_bridge:
     trajectory_setpoint_topic: /fmu/in/trajectory_setpoint
     vehicle_status_topic: /fmu/out/vehicle_status_v1
     vehicle_local_position_topic: /fmu/out/vehicle_local_position_v1
+    vehicle_odometry_topic: /fmu/out/vehicle_odometry
     vehicle_land_detected_topic: /fmu/out/vehicle_land_detected
 
 mission_manager:

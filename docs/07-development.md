@@ -24,6 +24,9 @@ Manual launch:
 ros2 launch autonomy_support autonomy_system.launch.py
 ```
 
+Pass `localization:=true` to enable the bridge's odometry and TF publishers
+and use odometry for visualization.
+
 ## Docker Development Image
 
 The autonomy-stack development container is built from `docker/Dockerfile.dev`.
@@ -38,6 +41,14 @@ Start the development stack:
 ```bash
 make dev_up
 ```
+
+This starts the autonomy nodes and the `rviz` container from
+[docker-compose.dev.yaml](../docker/docker-compose.dev.yaml). Both services
+use `uav-dev:latest`. RViz uses the graphical host's X11 display and mounts
+the [localization view](../config/rviz/localization.rviz) and the
+[Fast DDS UDP configuration](../config/rviz/fastdds-udp.xml) read-only. The
+UDP configuration lets RViz receive ROS messages across the containers'
+separate shared-memory namespaces.
 
 Follow logs:
 
@@ -60,6 +71,11 @@ geofence return-home, low and critical battery recovery, stale-setpoint
 landing, node termination, Micro XRCE-DDS loss, direct safety landing, QoS,
 and publication rates.
 
+The unit tests cover localization frame conventions, covariance rotation, and
+conversion of PX4 attitude samples into ROS quaternions. Use the
+[Week 5 localization check](04-running-simulation.md#week-5-localization-check)
+for the live odometry, TF, and RViz checks.
+
 GitHub Actions runs the same command on pushes and pull requests and attaches
 the SITL log on failure when the runner produced one.
 
@@ -70,7 +86,7 @@ default. Override the domain when necessary:
 SYSTEM_TEST_ROS_DOMAIN_ID=74 make test_system
 ```
 
-Failure logs are written to `test-results/system-sitl.log`. The test runner
+Failure logs are written to `log/test-results/system-sitl.log`. The test runner
 always tears down its Compose stack.
 
 ## Adding ROS2 Nodes

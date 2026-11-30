@@ -9,12 +9,15 @@ from autonomy_interfaces.msg import (
     VehicleState,
 )
 from autonomy_interfaces.srv import SetControlMode, VehicleCommand as VehicleCommandSrv
+from geometry_msgs.msg import TransformStamped
+from nav_msgs.msg import Odometry
 from px4_msgs.msg import (
     OffboardControlMode,
     TrajectorySetpoint,
     VehicleCommand,
     VehicleLandDetected,
     VehicleLocalPosition,
+    VehicleOdometry,
     VehicleStatus,
 )
 from rclpy.node import Node
@@ -24,12 +27,19 @@ from rclpy.qos import (
     QoSProfile,
     ReliabilityPolicy,
 )
+from rclpy.time import Time
 from std_msgs.msg import Bool, Float32
+from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
 from flight_controller_bridge.bridge_policy import (
     StaleSetpointAction,
     choose_setpoint_action,
     telemetry_connected,
+)
+from flight_controller_bridge.localization import (
+    baseline_odometry,
+    covariance,
+    frame_id,
 )
 
 
@@ -67,6 +77,8 @@ class FlightControllerBridge(Node):
             "vehicle_land_detected_topic",
             "/fmu/out/vehicle_land_detected",
         )
+        self.declare_parameter("localization", False)
+        self.declare_parameter("vehicle_odometry_topic", "/fmu/out/vehicle_odometry")
 
         self.vehicle_state_timeout_sec = float(
             self.get_parameter("vehicle_state_timeout_sec").value
@@ -153,6 +165,8 @@ class FlightControllerBridge(Node):
             self._land_detected_cb,
             px4_qos,
         )
+        if self.get_parameter("localization").value:
+            self._setup_baseline_localization(px4_qos)
         self.create_subscription(
             PositionSetpoint,
             "vehicle/position_setpoint",
@@ -196,6 +210,96 @@ class FlightControllerBridge(Node):
         period = 1.0 / max(setpoint_rate_hz, 2.0)
         self.create_timer(period, self._control_loop)
         self.get_logger().info("Flight controller bridge initialized")
+
+    def _setup_baseline_localization(self, px4_qos):
+        namespace = self.get_namespace()
+        self.odom_frame = frame_id(namespace, "odom")
+        self.base_frame = frame_id(namespace, "base_link")
+        self.odometry_pub = self.create_publisher(Odometry, "localization/odom", 10)
+        self.odom_tf = TransformBroadcaster(self)
+        self.sensor_tf = StaticTransformBroadcaster(self)
+        self.last_odom_sample_us = 0
+
+        # The Gazebo X500 IMU shares the pose of the model's base_link.
+        imu = TransformStamped()
+        imu.header.stamp = self.get_clock().now().to_msg()
+        imu.header.frame_id = self.base_frame
+        imu.child_frame_id = frame_id(namespace, "imu_link")
+        imu.transform.rotation.w = 1.0
+        self.sensor_tf.sendTransform(imu)
+        self.create_subscription(
+            VehicleOdometry,
+            self.get_parameter("vehicle_odometry_topic").value,
+            self._odometry_cb,
+            px4_qos,
+        )
+
+    def _odometry_cb(self, msg):
+        sample_us = int(msg.timestamp_sample)
+        # PX4's DDS serializer translates both timestamps to the agent clock.
+        stamp_ns = sample_us * 1000
+        now = self.get_clock().now()
+        sample_age = (now.nanoseconds - stamp_ns) / 1e9
+        if (
+            sample_us <= self.last_odom_sample_us
+            or not 0 <= sample_age <= self.vehicle_state_timeout_sec
+            or self._current_position() is None
+            or self._age(time.monotonic(), self.last_position_time)
+            > self.vehicle_state_timeout_sec
+            or msg.pose_frame != VehicleOdometry.POSE_FRAME_NED
+            or msg.velocity_frame != VehicleOdometry.VELOCITY_FRAME_NED
+        ):
+            return
+
+        estimate = baseline_odometry(
+            msg.position, msg.q, msg.velocity, msg.angular_velocity
+        )
+        if estimate is None:
+            return
+
+        position, attitude, linear, angular, body_to_odom = estimate
+        north_var, east_var, down_var = msg.position_variance
+        vx_var, vy_var, vz_var = msg.velocity_variance
+        linear_variance = (vy_var, vx_var, vz_var)
+        # PX4 publishes angular rates without a variance estimate.
+        unknown_variance = (1e6, 1e6, 1e6)
+        if not all(math.isfinite(value) for value in linear):
+            linear = (0.0, 0.0, 0.0)
+            linear_variance = unknown_variance
+        if not all(math.isfinite(value) for value in angular):
+            angular = (0.0, 0.0, 0.0)
+
+        odom = Odometry()
+        odom.header.stamp = Time(
+            nanoseconds=stamp_ns, clock_type=now.clock_type
+        ).to_msg()
+        odom.header.frame_id = self.odom_frame
+        odom.child_frame_id = self.base_frame
+        pose = odom.pose.pose
+        pose.position.x, pose.position.y, pose.position.z = map(float, position)
+        quaternion = pose.orientation
+        quaternion.x, quaternion.y, quaternion.z, quaternion.w = attitude
+        odom.pose.covariance = covariance(
+            (east_var, north_var, down_var), msg.orientation_variance,
+            angular_rotation=body_to_odom,
+        )
+        twist = odom.twist.twist
+        twist.linear.x, twist.linear.y, twist.linear.z = map(float, linear)
+        twist.angular.x, twist.angular.y, twist.angular.z = map(float, angular)
+        odom.twist.covariance = covariance(
+            linear_variance, unknown_variance, linear_rotation=body_to_odom.T
+        )
+
+        transform = TransformStamped()
+        transform.header = odom.header
+        transform.child_frame_id = odom.child_frame_id
+        transform.transform.translation.x = pose.position.x
+        transform.transform.translation.y = pose.position.y
+        transform.transform.translation.z = pose.position.z
+        transform.transform.rotation = pose.orientation
+        self.odometry_pub.publish(odom)
+        self.odom_tf.sendTransform(transform)
+        self.last_odom_sample_us = sample_us
 
     def _control_loop(self):
         now = time.monotonic()

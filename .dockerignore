@@ -1,6 +1,7 @@
 .git/
 .vscode/
 bin/
+log/
 
 ros_ws/build
 ros_ws/install
